@@ -32,6 +32,16 @@ if (window.__TAURI_INTERNALS__) {
   }
 }
 
+// The Scala.js status page reads the log files in ~/togger/logs through this (logs.rs), so it works while the backend is
+// down. list() answers [{name, kind: backend|mcp|archive, startedAt (local yyyy-MM-ddTHH:mm:ss), sizeBytes}], newest
+// first; read(name) answers {lines, truncated} with the last maxLines lines (default 500) of a backend or mcp log.
+if (window.__TAURI_INTERNALS__) {
+  window.tgLogs = {
+    list: () => invoke('logs_list'),
+    read: (name, maxLines) => invoke('logs_read', {name, maxLines: maxLines || null})
+  }
+}
+
 if (appConfig.isDesktopMode === "true") {
   // a webview does not hand links to the browser of the system, so web links that ask for a new tab are opened there
   document.addEventListener('click', event => {

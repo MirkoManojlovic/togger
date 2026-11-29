@@ -1,3 +1,4 @@
+mod logs;
 mod processes;
 
 use processes::ProcessManager;
@@ -20,7 +21,9 @@ pub fn run() {
             processes::backend_status,
             processes::backend_start,
             processes::backend_stop,
-            processes::backend_restart
+            processes::backend_restart,
+            logs::logs_list,
+            logs::logs_read
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {

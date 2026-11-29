@@ -2,15 +2,15 @@ package com.togger.ui.backendstatus
 
 import com.raquo.laminar.api.L._
 import com.raquo.laminar.nodes.ReactiveHtmlElement
-import com.togger.style.TgCommonStyleJs.heightAndWidthFitContent
-import com.togger.style.TgCommonStyleJs.justifyCenterFlex
 import com.togger.ui.auth.TgCard
+import com.togger.ui.components.TgTab
+import com.togger.ui.components.TgTabs
 import com.togger.ui.modal.ModalFactory
 import com.togger.ui.modal.PlainModalVariant
 import com.togger.ui.modal.PlainTextModalMessage
 
 /** Public page: it must work without a session and while the backend is down. */
-class BackendStatusComponent(store: BackendStatusStore, modalFactory: ModalFactory) {
+class BackendStatusComponent(store: BackendStatusStore, modalFactory: ModalFactory, logs: BackendLogsComponent) {
   import BackendStatusComponent._
 
   private def actionButton(text: String)(onPress: => Unit) =
@@ -84,9 +84,27 @@ class BackendStatusComponent(store: BackendStatusStore, modalFactory: ModalFacto
   private val webNote =
     p(cls("mt-2 text-sm text-body"), "Start, stop and restart are only available in the Togger desktop app.")
 
+  private val statusBody: HtmlElement =
+    div(
+      StatusApp.all.map(appCard),
+      child.maybe <-- store.busy.map(busy =>
+        Option.when(busy)(p(cls("mb-3 text-sm text-body"), role("status"), "Working, this can take up to a minute..."))
+      ),
+      child.maybe <-- store.error.map(_.map(error => p(cls("mb-3 text-sm text-danger"), role("alert"), error))),
+      if (store.isControllable) div(cls("mt-2"), buttons(None, None)) else webNote
+    )
+
+  /** The logs are read by the desktop app, so a browser only gets the status. */
+  private val body: HtmlElement =
+    if (!store.isControllable) statusBody
+    else
+      new TgTabs(
+        tabs = Seq(TgTab(StatusTabId, "Status", statusBody), TgTab(LogsTabId, "Logs", logs.element)),
+        selectedVar = Var(StatusTabId)
+      ).element
+
   def element: ReactiveHtmlElement[org.scalajs.dom.html.Div] =
     div(
-      justifyCenterFlex,
       onMountBind { _ =>
         store.refresh()
         EventStream.periodic(RefreshEveryMillis).mapToUnit --> Observer[Unit](_ => store.refresh())
@@ -94,26 +112,16 @@ class BackendStatusComponent(store: BackendStatusStore, modalFactory: ModalFacto
       TgCard
         .headerNoFooter(
           header = TgCard.CardHeader.plainText("Backend status", TgCard.CardHeaderSize.H3),
-          body = TgCard.HtmlCardContent(
-            div(
-              StatusApp.all.map(appCard),
-              child.maybe <-- store.busy.map(busy =>
-                Option.when(busy)(
-                  p(cls("mb-3 text-sm text-body"), role("status"), "Working, this can take up to a minute...")
-                )
-              ),
-              child.maybe <-- store.error.map(_.map(error => p(cls("mb-3 text-sm text-danger"), role("alert"), error))),
-              if (store.isControllable) div(cls("mt-2"), buttons(None, None)) else webNote
-            )
-          )
+          body = TgCard.HtmlCardContent(body)
         )
         .element
-        .amend(heightAndWidthFitContent)
     )
 }
 
 object BackendStatusComponent {
   val RefreshEveryMillis: Int = 5000
+  val StatusTabId: String = "status"
+  val LogsTabId: String = "logs"
 
   def mismatchText(view: AppStatusView): String =
     s"${view.app.label} runs ${BackendStatusModel.versionText(view)}, but the Tauri app is " +

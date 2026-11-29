@@ -205,7 +205,12 @@ backs off after 3 failed restarts; never undoes a stop by the user). Stop kills 
 port 8081/8090 if it is a Togger process (so processes left over from an older app version go too). `main.js` only
 exposes `window.tgBackend` (`status`/`start`/`stop`/`restart`, Tauri commands `backend_*`); the frontend wraps it in
 `BackendControl` (`ui/backendstatus`) and shows only the backend health when it is absent (web, preview twin
-`BackendHealthFeServicePreview`). The release build must produce the sbt version equal to the Tauri version.
+`BackendHealthFeServicePreview`).
+The desktop app also lists and reads the log files of `~/togger/logs` on that page, through Rust (`src-tauri/src/logs.rs`,
+Tauri commands `logs_list`/`logs_read`, so it works while the backend is down; `main.js` exposes `window.tgLogs`). File names
+carry the local start time (`YYYYMMDDHHMMSS-togger-log.txt`, `-togger-mcp-log.txt`; `archived_logs_<date>.zip` are listed,
+not readable); `logs_read` accepts only those two kinds and returns the last N lines. The frontend wraps it in `LogsControl`
+/ `LogsStore` / `BackendLogsComponent` (`ui/backendstatus`); the page has a Status and a Logs tab (`TgTabs`), and in a browser only the status (no preview twin). The release build must produce the sbt version equal to the Tauri version.
 
 **Milestone steps and templates:** a milestone has a sequence of stages of `MilestoneStep`s (`milestone_step` +
 append-only `milestone_step_version`, package `com.togger.milestone`). The `position` of a step is its **stage**: steps
