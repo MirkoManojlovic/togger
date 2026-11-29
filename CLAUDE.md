@@ -276,6 +276,16 @@ is editable: `LogEntryService.updateLogEntry` moves the entry and saves the new 
 (`LogEntryDumpData`); on import the tree's `logDate` wins for an existing entry only when the tree changed the entry
 after the project did, and not when the task already has another entry on that day (reported in the result).
 
+**Bulk log entries:** `POST /log-entry/bulk` (`CreateLogEntriesBulkReq`: task, text, status, `from`, `to`,
+`skipNonWorkingDays`) writes the same entry for every day of the range in one transaction
+(`LogEntryService.createLogEntriesBulk`; at most `LogEntryDays.MaxRangeDays` = 366 days, errors `InvalidDateRange` /
+`DateRangeTooLong`). `LogEntryDays.plan` (`c-01-common`, shared by the backend and the preview twin) decides per day:
+a skipped day is never an error and carries one `SkipReason` (`NonWorkingDay` first, then `OutsideTaskRange` = before
+the task start or after its end date, then `AlreadyHasEntry`), reported in `CreateLogEntriesBulkResp.skipped`; existing
+entries are never overwritten. The work days and task dates come from the controller (`BulkPlanning`), so
+`LogEntryService` keeps its constructor. The "Repeat until" control exists only on the create form
+(`LogEntryComponent.repeatControl`, texts in `LogEntryRepeat`).
+
 **Task labels in the export/import:** a task file carries `labelsAssignedAt` (newest assignment time; a task update
 rewrites all assignments at once) and the import replaces the labels of a task by the set of the newer side, so a swapped
 label is not added next to the old one. A tree without the time (old) only adds. Clearing all labels leaves no time, so
