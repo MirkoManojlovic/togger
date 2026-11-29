@@ -5,7 +5,9 @@ import cats.effect.unsafe.IORuntime
 import com.raquo.laminar.api.L._
 import com.togger.common.TgClock
 import com.togger.components.button.TgHtmlButton
+import com.togger.dto.CreateLogEntriesBulkReq
 import com.togger.dto.LogEntryDto
+import com.togger.logentry.LogEntryDays
 import com.togger.logentry.LogEntryStatus
 import com.togger.markdown.TgMarkdown
 import com.togger.routes.FrontendPage
@@ -112,6 +114,8 @@ class LogEntryComponent(
   private val formState = Var(logEntryForm)
   private val displayAsEditVar = Var(false)
   private val tgDateFormater = new TgDateFormater
+  private val repeatUntilVar = Var("")
+  private val skipNonWorkingDaysVar = Var(true)
 
   lazy val saveSubmitter = Observer[LogEntryForm] { form =>
     val dto = LogEntryDto(
@@ -126,10 +130,27 @@ class LogEntryComponent(
       logDate = form.logDate
     )
 
-    spinnerService
-      .runWithSpinner(taskService.saveLogEntry(dto))
-      .toastMessageDto(_ => "Log Entry saved!")(_ => IO(router.route(router.currentPageSignal.now())))
-      .unsafeRunAndForget()
+    val refresh = (_: Any) => IO(router.route(router.currentPageSignal.now()))
+    LogEntryRepeat.repeatUntil(repeatUntilVar.now(), form.logDate) match {
+      case Some(until) =>
+        val req = CreateLogEntriesBulkReq(
+          form.taskId,
+          form.text,
+          dto.status,
+          form.logDate,
+          until,
+          skipNonWorkingDaysVar.now()
+        )
+        spinnerService
+          .runWithSpinner(taskService.saveLogEntriesBulk(req))
+          .toastMessageDto(LogEntryRepeat.resultMessage)(refresh)
+          .unsafeRunAndForget()
+      case None =>
+        spinnerService
+          .runWithSpinner(taskService.saveLogEntry(dto))
+          .toastMessageDto(_ => "Log Entry saved!")(refresh)
+          .unsafeRunAndForget()
+    }
   }
 
   lazy val updateSubmitter = Observer[LogEntryForm] { form =>
@@ -251,6 +272,43 @@ class LogEntryComponent(
         displayAsEditVar.update(displayAsEdit => !displayAsEdit)
       }
     )
+
+  /** Lets a new entry be written for every day up to a date; shown only when creating. */
+  private lazy val repeatControl = {
+    val planSignal = formState.signal.combineWith(repeatUntilVar.signal, skipNonWorkingDaysVar.signal).map {
+      case (form, rawUntil, skipNonWorking) =>
+        for {
+          logDate <- Try(form.logDate).toOption
+          until <- LogEntryRepeat.repeatUntil(rawUntil, logDate)
+        } yield LogEntryRepeat.previewText(
+          LogEntryRepeat.plan(
+            logDate,
+            until,
+            skipNonWorking,
+            workDays,
+            taskStartDate,
+            taskEndDate,
+            takenDates.keySet
+          ),
+          LogEntryDays.rangeLength(logDate, until)
+        )
+    }
+    div(
+      cls("mb-4"),
+      div(
+        cls("flex items-center gap-3"),
+        label(cls("text-sm font-medium text-heading"), "Repeat until"),
+        input(
+          typ("date"),
+          cls(TgInput.tgInputStyle),
+          maxAttr <-- Val(taskEndDate.map(_.toString).getOrElse("")),
+          controlled(value <-- repeatUntilVar.signal, onInput.mapToValue --> repeatUntilVar)
+        ),
+        TgCheckbox(skipNonWorkingDaysVar.signal, skipNonWorkingDaysVar.writer, "Skip non-working days").htmlElement
+      ),
+      child.maybe <-- planSignal.map(_.map(text => p(cls("mt-1 text-xs text-body-subtle"), text)))
+    )
+  }
 
   private def asDisplayEl(submitter: Observer[LogEntryForm], buttonLabel: String, addShowToggle: Boolean) = {
 
@@ -439,6 +497,7 @@ class LogEntryComponent(
               LogEntryBadgeRow(dateBadge, statusBadge, LogEntryMemberBadge(memberName)).amend(cls("mb-2")),
               textEditor.htmlElement.amend(cls("mb-1")),
               p(cls("mt-1 mb-4 text-xs text-body-subtle"), "@ date  $ status"),
+              if (submitter == saveSubmitter) repeatControl else emptyNode,
               div(
                 cls("flex justify-end"),
                 button(cls(TgHtmlButton.tailwindSmallButton), buttonLabel)

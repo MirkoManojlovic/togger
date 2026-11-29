@@ -68,6 +68,9 @@ trait TaskFeService {
 
   def saveLogEntry(dto: LogEntryDto): TgRespIO[LogEntryDto]
 
+  /** The same log entry for every day of a range; days that are not worked or already taken are skipped. */
+  def saveLogEntriesBulk(req: CreateLogEntriesBulkReq): TgRespIO[CreateLogEntriesBulkResp]
+
   def updateLogEntry(dto: LogEntryDto): TgRespIO[LogEntryDto]
 
   def listLogEntryVersions(logEntryId: UUID, page: PageRequest): TgRespIO[PaginatedResponse[LogEntryVersionDto]]
@@ -131,6 +134,9 @@ class TaskFeServiceImpl(securedEndpoint: SecuredEndpoint, protectedBackendClient
 
   override def saveLogEntry(dto: LogEntryDto): TgRespIO[LogEntryDto] =
     protectedBackendClient.protectedHttpCall(logEntryEndpoints.saveEndpoint)(dto)
+
+  override def saveLogEntriesBulk(req: CreateLogEntriesBulkReq): TgRespIO[CreateLogEntriesBulkResp] =
+    protectedBackendClient.protectedHttpCall(logEntryEndpoints.saveBulkEndpoint)(req)
 
   override def updateLogEntry(dto: LogEntryDto): TgRespIO[LogEntryDto] =
     protectedBackendClient.protectedHttpCall(logEntryEndpoints.updateEndpoint)(dto)

@@ -218,6 +218,51 @@ class PreviewTasksDomainTest extends AsyncJsWordSpec {
       }
     }
 
+    "save the same log entry for a range of days and report the skipped ones" in { _ =>
+      val s = new Services
+      val at = Instant.parse("2026-06-15T11:00:00Z")
+      val taken = monday.plusDays(2)
+      def bulk(taskId: UUID, from: LocalDate, to: LocalDate) =
+        CreateLogEntriesBulkReq(taskId, "same", LogEntryStatus.InProgress, from, to, skipNonWorkingDays = true)
+      for {
+        created <- s.env.run(s.tasks.createTask(s.newTask("Bulk")))
+        taskId = created.toOption.get.task.id
+        _ <- s.env.run(
+          s.tasks.saveLogEntry(
+            LogEntryDto(
+              UUID.randomUUID(),
+              taskId,
+              DemoIdentity.AccountId,
+              at,
+              UUID.randomUUID(),
+              "existing",
+              LogEntryStatus.Blocked,
+              at,
+              taken
+            )
+          )
+        )
+        result <- s.env.run(s.tasks.saveLogEntriesBulk(bulk(taskId, monday, monday.plusDays(8))))
+        stored <- s.env.run(s.tasks.findLogEntriesByTaskId(taskId, firstPage))
+        reversed <- s.env.run(s.tasks.saveLogEntriesBulk(bulk(taskId, monday.plusDays(1), monday)))
+        unknown <- s.env.run(s.tasks.saveLogEntriesBulk(bulk(UUID.randomUUID(), monday, monday)))
+      } yield {
+        val resp = result.toOption.get
+        resp.created.map(_.logDate) shouldBe List(1, 3, 4, 7, 8).map(monday.plusDays(_))
+        resp.created.map(_.text).distinct shouldBe List("same")
+        resp.created.map(_.createdByName).distinct shouldBe List("Alex Morgan")
+        resp.skipped.map(s => (s.date, s.reason)) shouldBe List(
+          (monday, SkipReason.OutsideTaskRange),
+          (taken, SkipReason.AlreadyHasEntry),
+          (monday.plusDays(5), SkipReason.NonWorkingDay),
+          (monday.plusDays(6), SkipReason.NonWorkingDay)
+        )
+        stored.map(_.totalNumberOfItems) shouldBe Right(6L)
+        isBadRequest(reversed) shouldBe true
+        unknown.isLeft shouldBe true
+      }
+    }
+
     "save a log entry once per day and edit its history" in { _ =>
       val s = new Services
       val taskId = DemoSeedIds.id(DemoSeedIds.Task, 13)
