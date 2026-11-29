@@ -14,7 +14,6 @@ import com.togger.routes.Pages._
 import com.togger.routes.TgRouter
 import com.togger.ui.auth.TgCard
 import com.togger.ui.auth.TgInput.TgInputSyntax
-import com.togger.ui.auth.TgInputType
 import com.togger.ui.components.TgPaginationComponent
 import com.togger.ui.components.pagination.PaginationState
 import com.togger.ui.dataimportconfig.ImportResultsComponent
@@ -101,19 +100,16 @@ class ShowAllProjectsTableComponent(
 
   private def openImportProjectModal(): Unit = {
     val formState = Var(ImportProjectForm())
-    val importPathInput = formState.tgInputManualErrorLPSig(
+    val importPathInput = formState.tgPathInput(
       inputAndUpdater = selectorAndUpdaterMacro(_.importPath),
-      errors = EventStream.empty,
-      labelValue = "Import path of the project (an absolute path to the exported project folder)",
-      tgInputType = TgInputType.Text,
-      debounceTimeMillis = 0
+      labelValue = "Import path of the project (an absolute path to the exported project folder)"
     )
     val hasErrors = EventStream.merge(
       EventStream.fromValue(true),
       formState.signal.map(_.importPath.trim.isEmpty).changes
     )
     modalFactory.formModal(
-      FormForModal(div(cls("p-4"), importPathInput.htmlElement), hasErrors),
+      FormForModal(div(cls("p-4"), importPathInput), hasErrors),
       close => {
         close()
         importProject(formState.now().importPath.trim)
