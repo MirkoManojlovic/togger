@@ -839,10 +839,11 @@ class EditTaskComponent(
         ),
         div(
           cls(
-            "w-fit shrink-0 self-center @6xl:self-start bg-neutral-primary-soft p-6 border border-default rounded-base shadow-md"
+            "w-full min-w-0 @6xl:w-fit shrink-0 @6xl:self-start bg-neutral-primary-soft p-6 border border-default rounded-base shadow-md"
           ),
           h4(cls("text-lg font-semibold text-heading mb-2"), "Calendar"),
-          state.calendarComponent.map(_.element).getOrElse(emptyNode)
+          // stacked, the card is as wide as the log entries card and the calendar sits in its middle
+          div(cls("flex justify-center"), state.calendarComponent.map(_.element).getOrElse(emptyNode))
         )
       )
     )
