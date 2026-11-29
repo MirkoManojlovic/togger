@@ -764,12 +764,17 @@ class EditTaskComponent(
       div(
         cls("flex w-full flex-col items-start gap-8 mb-4"),
         editTaskCard.amend(cls("min-w-0")),
+        // a container query, so the sidebar counts: the new entry and the log entries sit side by side only when
+        // the page is wide enough for both, below that they are stacked
         div(
-          cls("flex w-full min-w-0 items-start gap-8"),
-          child.maybe <-- logEntryPanelVar.signal.map(
-            _.newEntryComponent.map(_.element.amend(cls("w-[44rem] shrink-0")))
-          ),
-          child <-- logEntryPanelVar.signal.map(logEntriesCard)
+          cls("@container w-full min-w-0"),
+          div(
+            cls("flex w-full min-w-0 flex-col items-start gap-8 @7xl:flex-row"),
+            child.maybe <-- logEntryPanelVar.signal.map(
+              _.newEntryComponent.map(_.element.amend(cls("w-full @7xl:w-[44rem] @7xl:shrink-0")))
+            ),
+            child <-- logEntryPanelVar.signal.map(logEntriesCard)
+          )
         )
       )
     )
@@ -819,7 +824,7 @@ class EditTaskComponent(
         .changes
         .collect { case (Some(day), _) => day }
     div(
-      cls("min-w-0 flex-1 bg-neutral-primary-soft p-6 border border-default rounded-base shadow-md"),
+      cls("w-full min-w-0 flex-1 bg-neutral-primary-soft p-6 border border-default rounded-base shadow-md"),
       clickedDays --> Observer[LocalDate] { day =>
         if (scrollOnSelect) scrollToDay(pane.ref, day)
         scrollOnSelect = true
