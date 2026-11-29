@@ -1,7 +1,6 @@
 package com.togger.ui.backendstatus
 
 import com.raquo.laminar.api.L._
-import com.togger.ui.auth.TgCard
 import com.togger.ui.components.TgBadgeColor
 import com.togger.ui.components.TgHtmlTable
 import com.togger.ui.task.TgDateFormater
@@ -97,28 +96,19 @@ class BackendLogsComponent(store: LogsStore, dateFormater: TgDateFormater) {
     )
   }
 
+  /** The content of the Logs tab of the status page. */
   def element: HtmlElement =
     div(
-      cls("mt-4"),
       onMountBind { _ =>
         store.refreshFiles()
         EventStream.periodic(BackendStatusComponent.RefreshEveryMillis).mapToUnit --> Observer[Unit](_ =>
           store.refreshContent()
         )
       },
-      TgCard
-        .headerNoFooter(
-          header = TgCard.CardHeader.plainText("Logs", TgCard.CardHeaderSize.H3),
-          body = TgCard.HtmlCardContent(
-            div(
-              div(cls("mb-3"), smallButton("Refresh list")(store.refreshFiles())),
-              child.maybe <-- store.error.map(_.map(e => p(cls("mb-3 text-sm text-danger"), role("alert"), e))),
-              filesTable,
-              child <-- store.selected.map(_.fold[Node](emptyNode)(viewer))
-            )
-          )
-        )
-        .element
+      div(cls("mb-3"), smallButton("Refresh list")(store.refreshFiles())),
+      child.maybe <-- store.error.map(_.map(e => p(cls("mb-3 text-sm text-danger"), role("alert"), e))),
+      filesTable,
+      child <-- store.selected.map(_.fold[Node](emptyNode)(viewer))
     )
 }
 
