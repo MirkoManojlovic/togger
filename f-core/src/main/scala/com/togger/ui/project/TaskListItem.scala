@@ -45,7 +45,7 @@ class TaskListItem(
         div(
           cls("flex flex-wrap items-center gap-2 min-w-0 flex-1"),
           a(
-            cls("text-fg-brand hover:underline cursor-pointer"),
+            cls("max-w-full min-w-0 text-fg-brand hover:underline cursor-pointer [overflow-wrap:anywhere]"),
             task.name,
             router.navigateTo(EditTaskPage(task.projectId, task.id)),
             // the link goes to the task, not to its preview
