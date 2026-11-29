@@ -67,7 +67,12 @@ class BackendLogsComponent(store: LogsStore, dateFormater: TgDateFormater) {
           cls("font-semibold text-heading"),
           s"${entry.kind.label} log, started ${LogFilesModel.startedText(entry, dateFormater)}"
         ),
-        div(cls("flex gap-2"), smallButton("Refresh")(store.refreshContent()), smallButton("Close")(store.close()))
+        div(
+          cls("flex gap-2"),
+          smallButton("")(store.copyContent()).amend(child.text <-- store.copied.map(if (_) "Copied" else "Copy")),
+          smallButton("Refresh")(store.refreshContent()),
+          smallButton("Close")(store.close())
+        )
       ),
       child.maybe <-- store.content.map(
         _.filter(_.truncated).map(_ =>

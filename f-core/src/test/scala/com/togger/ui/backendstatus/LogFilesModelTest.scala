@@ -49,6 +49,11 @@ class LogFilesModelTest extends AsyncJsWordSpec {
       LogKind.all.filterNot(_.readable) shouldBe List(LogKind.Archive)
     }
 
+    "copy the shown lines as text, one per line" in { _ =>
+      LogFilesModel.copyText(LogContent(List("a", "    b", "c"), truncated = true)) shouldBe "a\n    b\nc"
+      LogFilesModel.copyText(LogContent(Nil, truncated = false)) shouldBe ""
+    }
+
     "group a log line with its indented message lines and read its level" in { _ =>
       val lines = List(
         "    cut off message",

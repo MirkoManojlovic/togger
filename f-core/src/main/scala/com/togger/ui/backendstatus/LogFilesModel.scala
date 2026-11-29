@@ -65,6 +65,8 @@ object LogFilesModel {
   def parseContent(raw: js.Dynamic): LogContent =
     LogContent(raw.lines.asInstanceOf[js.Array[String]].toList, raw.truncated.asInstanceOf[Boolean])
 
+  def copyText(content: LogContent): String = content.lines.mkString("\n")
+
   /** Groups every log line with the message lines after it. */
   def groupLines(lines: List[String]): List[LogEntryView] =
     lines

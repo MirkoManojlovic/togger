@@ -1,6 +1,7 @@
 package com.togger.ui.backendstatus
 
 import com.raquo.laminar.api.L._
+import org.scalajs.dom
 
 import scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 
@@ -11,12 +12,14 @@ class LogsStore(control: LogsControl) {
   private val selectedVar = Var[Option[LogFileEntry]](None)
   private val contentVar = Var[Option[LogContent]](None)
   private val errorVar = Var[Option[String]](None)
+  private val copiedVar = Var(false)
 
   val isAvailable: Boolean = control.isAvailable
   val files: Signal[Option[List[LogFileEntry]]] = filesVar.signal
   val selected: Signal[Option[LogFileEntry]] = selectedVar.signal
   val content: Signal[Option[LogContent]] = contentVar.signal
   val error: Signal[Option[String]] = errorVar.signal
+  val copied: Signal[Boolean] = copiedVar.signal
 
   def refreshFiles(): Unit =
     control.list().onComplete {
@@ -35,6 +38,7 @@ class LogsStore(control: LogsControl) {
     }
 
   def close(): Unit = {
+    copiedVar.set(false)
     selectedVar.set(None)
     contentVar.set(None)
   }
@@ -51,9 +55,21 @@ class LogsStore(control: LogsControl) {
       }
     }
 
+  /** Puts the shown lines of the open log on the clipboard; `copied` is true for a moment afterwards. */
+  def copyContent(): Unit =
+    contentVar.now().foreach { content =>
+      dom.window.navigator.clipboard.writeText(LogFilesModel.copyText(content)).toFuture.onComplete {
+        case scala.util.Success(_) =>
+          copiedVar.set(true)
+          val _ = dom.window.setTimeout(() => copiedVar.set(false), LogsStore.CopiedFeedbackMillis.toDouble)
+        case scala.util.Failure(e) => fail(e)
+      }
+    }
+
   private def fail(e: Throwable): Unit = errorVar.set(Some(Option(e.getMessage).getOrElse(e.toString)))
 }
 
 object LogsStore {
   val MaxLines: Int = 500
+  val CopiedFeedbackMillis: Int = 2000
 }
