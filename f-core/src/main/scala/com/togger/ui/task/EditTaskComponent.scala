@@ -824,16 +824,23 @@ class EditTaskComponent(
         .changes
         .collect { case (Some(day), _) => day }
     div(
-      cls("w-full min-w-0 flex-1 bg-neutral-primary-soft p-6 border border-default rounded-base shadow-md"),
+      cls("@container w-full min-w-0 flex-1"),
       clickedDays --> Observer[LocalDate] { day =>
         if (scrollOnSelect) scrollToDay(pane.ref, day)
         scrollOnSelect = true
       },
+      // the calendar goes above the entries when the card is too narrow for both side by side
       div(
-        cls("flex items-start gap-6"),
-        div(cls("min-w-0 flex-1"), h4(cls("text-lg font-semibold text-heading mb-2"), "Log entries"), pane),
+        cls("flex flex-col-reverse items-start gap-6 @6xl:flex-row"),
         div(
-          cls("w-fit shrink-0"),
+          cls("w-full min-w-0 @6xl:flex-1 bg-neutral-primary-soft p-6 border border-default rounded-base shadow-md"),
+          h4(cls("text-lg font-semibold text-heading mb-2"), "Log entries"),
+          pane
+        ),
+        div(
+          cls(
+            "w-fit shrink-0 self-center @6xl:self-start bg-neutral-primary-soft p-6 border border-default rounded-base shadow-md"
+          ),
           h4(cls("text-lg font-semibold text-heading mb-2"), "Calendar"),
           state.calendarComponent.map(_.element).getOrElse(emptyNode)
         )
