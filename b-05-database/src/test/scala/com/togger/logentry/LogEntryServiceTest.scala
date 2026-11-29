@@ -14,10 +14,15 @@ import com.togger.deletedentity.DeletedEntityRepo
 import com.togger.deletedentity.DeletedEntityType
 import com.togger.logentry.LogEntryError.CannotDeleteLastVersion
 import com.togger.logentry.LogEntryError.CannotEditLatestVersion
+import com.togger.logentry.LogEntryError.DateRangeTooLong
+import com.togger.logentry.LogEntryError.InvalidDateRange
 import com.togger.logentry.LogEntryError.LogEntryAlreadyExistsForDay
 import com.togger.logentry.LogEntryError.LogEntryNotFound
 import com.togger.suites.TestNameHelper
+import com.togger.dto.SkipReason
+import com.togger.dto.SkippedLogDay
 import com.togger.task.Task
+import com.togger.task.TaskError.TaskNotFound
 import com.togger.task.TaskRepo
 import doobie.ConnectionIO
 import doobie.implicits._
@@ -26,6 +31,7 @@ import org.scalatest.Checkpoints
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AsyncWordSpec
 
+import java.time.LocalDate
 import java.util.UUID
 
 class LogEntryServiceTest
@@ -73,6 +79,41 @@ class LogEntryServiceTest
     createdAt = nowAsInstant,
     updatedAt = nowAsInstant
   )
+
+  private val monday = LocalDate.of(2026, 10, 5)
+  private val projectId = UUID.randomUUID()
+
+  private def planning(taskEnd: Option[LocalDate]) =
+    (_: UUID, _: UUID) =>
+      BulkPlanning(com.togger.common.WorkDayCalendar.DefaultWorkDays, monday.minusDays(30), taskEnd).pure[ConnectionIO]
+
+  private def bulk(
+    from: LocalDate,
+    to: LocalDate,
+    skipNonWorkingDays: Boolean = true,
+    taskEnd: Option[LocalDate] = None
+  ) =
+    service.createLogEntriesBulk(
+      taskId,
+      from,
+      to,
+      skipNonWorkingDays,
+      "same text",
+      LogEntryStatus.InProgress,
+      accountId,
+      nowAsInstant,
+      planning(taskEnd)
+    )
+
+  private def expectTask(): Unit =
+    (taskRepo.findById _)
+      .expects(taskId)
+      .returns(Task(taskId, projectId, accountId, nowAsInstant).pure[ConnectionIO])
+
+  private def expectInsertsEchoing(): Unit = {
+    (logEntryRepo.insert _).expects(*).onCall((e: LogEntry) => e.pure[ConnectionIO]).anyNumberOfTimes()
+    (logEntryVersionRepo.insert _).expects(*).onCall((v: LogEntryVersion) => v.pure[ConnectionIO]).anyNumberOfTimes()
+  }
 
   testNameFromClassName should {
 
@@ -285,6 +326,87 @@ class LogEntryServiceTest
         cp.reportAll()
         deleteLastResult shouldBe Left(CannotDeleteLastVersion)
       }).unsafeToFuture()
+    }
+
+    "create one entry per free work day of a range and report the skipped days" in {
+      val takenDay = monday.plusDays(1)
+      expectTask()
+      (logEntryRepo.findLogDatesByTaskIdBetween _)
+        .expects(taskId, monday, monday.plusDays(7))
+        .returns(Set(takenDay).pure[ConnectionIO])
+      expectInsertsEchoing()
+
+      bulk(monday, monday.plusDays(7))
+        .map { result =>
+          val done = result.toOption.get
+          val cp = new Checkpoint
+          cp(done.created.map(_.logEntry.logDate) shouldBe List(0, 2, 3, 4, 7).map(monday.plusDays(_)))
+          cp(done.created.map(_.version.text).distinct shouldBe List("same text"))
+          cp(done.created.map(_.logEntry.id).distinct.size shouldBe 5)
+          cp(
+            done.skipped shouldBe List(
+              SkippedLogDay(takenDay, SkipReason.AlreadyHasEntry),
+              SkippedLogDay(monday.plusDays(5), SkipReason.NonWorkingDay),
+              SkippedLogDay(monday.plusDays(6), SkipReason.NonWorkingDay)
+            )
+          )
+          cp.reportAll()
+          succeed
+        }
+        .unsafeToFuture()
+    }
+
+    "create nothing when every day is taken" in {
+      expectTask()
+      (logEntryRepo.findLogDatesByTaskIdBetween _)
+        .expects(taskId, monday, monday.plusDays(1))
+        .returns(Set(monday, monday.plusDays(1)).pure[ConnectionIO])
+
+      bulk(monday, monday.plusDays(1))
+        .map { result =>
+          val done = result.toOption.get
+          done.created shouldBe Nil
+          done.skipped.map(_.reason).distinct shouldBe List(SkipReason.AlreadyHasEntry)
+        }
+        .unsafeToFuture()
+    }
+
+    "skip days after the end of the task" in {
+      expectTask()
+      (logEntryRepo.findLogDatesByTaskIdBetween _)
+        .expects(taskId, monday, monday.plusDays(2))
+        .returns(Set.empty[LocalDate].pure[ConnectionIO])
+      expectInsertsEchoing()
+
+      bulk(monday, monday.plusDays(2), taskEnd = Some(monday.plusDays(1)))
+        .map { result =>
+          val done = result.toOption.get
+          done.created.map(_.logEntry.logDate) shouldBe List(monday, monday.plusDays(1))
+          done.skipped shouldBe List(SkippedLogDay(monday.plusDays(2), SkipReason.OutsideTaskRange))
+        }
+        .unsafeToFuture()
+    }
+
+    "reject a reversed range and a range that is too long without touching the database" in {
+      (for {
+        reversed <- bulk(monday, monday.minusDays(1))
+        tooLong <- bulk(monday, monday.plusDays(LogEntryDays.MaxRangeDays.toLong))
+      } yield {
+        val cp = new Checkpoint
+        cp(reversed shouldBe Left(InvalidDateRange))
+        cp.reportAll()
+        tooLong shouldBe Left(DateRangeTooLong(LogEntryDays.MaxRangeDays))
+      }).unsafeToFuture()
+    }
+
+    "report an unknown task as not found" in {
+      (taskRepo.findById _)
+        .expects(taskId)
+        .returns(
+          doobie.free.connection.raiseError[Task](doobie.util.invariant.UnexpectedEnd)
+        )
+
+      bulk(monday, monday).map(_ shouldBe Left(TaskNotFound)).unsafeToFuture()
     }
 
     "delete a log entry with a tombstone in the project, and report an unknown one as not found" in {
