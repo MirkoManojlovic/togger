@@ -2,8 +2,6 @@ package com.togger.ui.backendstatus
 
 import com.raquo.laminar.api.L._
 import com.raquo.laminar.nodes.ReactiveHtmlElement
-import com.togger.style.TgCommonStyleJs.heightAndWidthFitContent
-import com.togger.style.TgCommonStyleJs.justifyCenterFlex
 import com.togger.ui.auth.TgCard
 import com.togger.ui.components.TgTab
 import com.togger.ui.components.TgTabs
@@ -107,7 +105,6 @@ class BackendStatusComponent(store: BackendStatusStore, modalFactory: ModalFacto
 
   def element: ReactiveHtmlElement[org.scalajs.dom.html.Div] =
     div(
-      justifyCenterFlex,
       onMountBind { _ =>
         store.refresh()
         EventStream.periodic(RefreshEveryMillis).mapToUnit --> Observer[Unit](_ => store.refresh())
@@ -118,7 +115,6 @@ class BackendStatusComponent(store: BackendStatusStore, modalFactory: ModalFacto
           body = TgCard.HtmlCardContent(body)
         )
         .element
-        .amend(heightAndWidthFitContent)
     )
 }
 
