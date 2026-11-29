@@ -68,6 +68,15 @@ class LogEntryRepoImpl extends LogEntryRepo {
       exists => s"Log entry exists ${sp(exists)} for ${sp(taskId)} on ${sp(logDate)}"
     )
 
+  override def findLogDatesByTaskIdBetween(taskId: UUID, from: LocalDate, to: LocalDate): ConnectionIO[Set[LocalDate]] =
+    logAroundInfoQuery(
+      (fr"select log_date from" ++ LOG_ENTRY_TABLE_FRAG ++
+        fr"where task_id = $taskId and log_date >= $from and log_date <= $to").query[LocalDate].to[Set]
+    )(
+      s"Finding log dates of ${sp(taskId)} between ${sp(from)} and ${sp(to)}",
+      dates => s"Found ${sp(dates.size)} log dates of ${sp(taskId)}"
+    )
+
   override def existsByTaskIdAndLogDateExcluding(
     taskId: UUID,
     logDate: LocalDate,

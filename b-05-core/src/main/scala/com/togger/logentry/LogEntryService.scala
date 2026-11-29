@@ -8,14 +8,18 @@ import com.togger.common.TgClock
 import com.togger.deletedentity.DeletedEntity
 import com.togger.deletedentity.DeletedEntityRepo
 import com.togger.deletedentity.DeletedEntityType
+import com.togger.common.TgError
 import com.togger.dto.LogEntryFilter
 import com.togger.logentry.LogEntryError.CannotDeleteLastVersion
 import com.togger.logentry.LogEntryError.CannotEditLatestVersion
 import com.togger.logentry.LogEntryError.LogEntryAlreadyExistsForDay
 import com.togger.logentry.LogEntryError.LogEntryError
+import com.togger.logentry.LogEntryError.DateRangeTooLong
+import com.togger.logentry.LogEntryError.InvalidDateRange
 import com.togger.logentry.LogEntryError.LogEntryNotFound
 import com.togger.logentry.LogEntryError.VersionNotFound
 import com.togger.logging.TgLogging
+import com.togger.task.TaskError.TaskNotFound
 import com.togger.task.TaskRepo
 import com.togger.util.SplunkMacro.sp
 import doobie.ConnectionIO
@@ -23,6 +27,7 @@ import doobie.Transactor
 import doobie.implicits._
 import doobie.util.invariant.UnexpectedEnd
 
+import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
@@ -60,6 +65,51 @@ class LogEntryService(
           IO.pure(Left(LogEntryAlreadyExistsForDay))
         } else createLogEntry(logEntry, firstVersion).map(Right(_))
       }
+
+  /** The same log entry for every day of the range in one transaction (all or nothing). Days that are not worked, lie
+    * outside the task or already have an entry are skipped and reported, never overwritten.
+    */
+  def createLogEntriesBulk(
+    taskId: UUID,
+    from: LocalDate,
+    to: LocalDate,
+    skipNonWorkingDays: Boolean,
+    text: String,
+    status: LogEntryStatus,
+    createdBy: UUID,
+    now: Instant,
+    planningOf: (UUID, UUID) => ConnectionIO[BulkPlanning]
+  ): IO[Either[TgError, BulkLogEntriesResult]] =
+    if (!LogEntryDays.isValidRange(from, to)) IO.pure(Left(InvalidDateRange))
+    else if (LogEntryDays.rangeLength(from, to) > LogEntryDays.MaxRangeDays)
+      IO.pure(Left(DateRangeTooLong(LogEntryDays.MaxRangeDays)))
+    else {
+      logger.info(s"Creating log entries of ${sp(taskId)} from ${sp(from)} to ${sp(to)}")
+      (for {
+        task <- taskRepo.findById(taskId)
+        planning <- planningOf(taskId, task.projectId)
+        taken <- logEntryRepo.findLogDatesByTaskIdBetween(taskId, from, to)
+        plan = LogEntryDays.plan(
+          from,
+          to,
+          skipNonWorkingDays,
+          planning.workDays,
+          planning.taskStart,
+          planning.taskEnd.getOrElse(LocalDate.MAX),
+          taken
+        )
+        created <- plan.toCreate.traverse { day =>
+          val entry = LogEntry(UUID.randomUUID(), taskId, createdBy, now, day)
+          val version = LogEntryVersion(UUID.randomUUID(), entry.id, text, status, createdBy, now, now)
+          for {
+            savedEntry <- logEntryRepo.insert(entry)
+            savedVersion <- logEntryVersionRepo.insert(version.copy(logEntryId = savedEntry.id))
+          } yield LogEntryWithOneVersion(savedEntry, savedVersion)
+        }
+      } yield (BulkLogEntriesResult(created, plan.skipped): BulkLogEntriesResult).asRight[TgError])
+        .transact(transactor)
+        .recoverWith { case UnexpectedEnd => IO.pure(Left(TaskNotFound)) }
+    }
 
   /** Saves a new version and moves the entry to `logDate` in one transaction. A date change is rejected when the task
     * already has another log entry for that day.

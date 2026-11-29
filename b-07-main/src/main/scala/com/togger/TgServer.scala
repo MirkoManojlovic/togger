@@ -192,6 +192,7 @@ object TgServer {
             logEntryController.findByTaskId,
             logEntryController.findByProjectId,
             logEntryController.save,
+            logEntryController.saveBulk,
             logEntryController.updateLogEntry,
             logEntryController.listVersions,
             logEntryController.updateVersion,
@@ -348,7 +349,8 @@ class DependenciesModule(
     new LogEntryService(logEntryRepo, logEntryVersionRepo, taskRepo, deletedEntityRepo, tgClock, transactor)
   lazy val logEntryEndpoints = new LogEntryEndpoints(securedEndpoint)
   lazy val accountNameLookup = new AccountNameLookup(accountRepo, transactor)
-  lazy val logEntryController = new LogEntryController(logEntryEndpoints, logEntryService, accountNameLookup, tgClock)
+  lazy val logEntryController =
+    new LogEntryController(logEntryEndpoints, logEntryService, accountNameLookup, tgClock, projectRepo, taskVersionRepo)
 
   lazy val contributionRepo = new ContributionRepoImpl
   lazy val contributionService =

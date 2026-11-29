@@ -34,3 +34,13 @@ case class LogEntryWithOneVersion(logEntry: LogEntry, version: LogEntryVersion)
 case class LogEntryWithVersions(logEntry: LogEntry, versions: Seq[LogEntryVersion]) {
   lazy val latestVersion: LogEntryVersion = versions.head
 }
+
+/** The entries a bulk create made and the days it skipped. */
+case class BulkLogEntriesResult(created: List[LogEntryWithOneVersion], skipped: List[com.togger.dto.SkippedLogDay])
+
+/** What a bulk create needs besides the request: the work days of the task's project and the task's date range. */
+case class BulkPlanning(
+  workDays: Set[java.time.DayOfWeek],
+  taskStart: java.time.LocalDate,
+  taskEnd: Option[java.time.LocalDate]
+)
