@@ -8,6 +8,8 @@ import com.togger.common.TgEndpoints.TgSecuredEndpoint
 import com.togger.common.TgEndpoints.TgSecuredEndpointEmptyBody
 import com.togger.common.TgJsonSuccess
 import com.togger.common.TgJsonSuccess.TgEmptyBody
+import com.togger.dto.CreateLogEntriesBulkReq
+import com.togger.dto.CreateLogEntriesBulkResp
 import com.togger.dto.LogEntryDto
 import com.togger.dto.LogEntryFilter
 import com.togger.dto.LogEntryVersionDto
@@ -28,6 +30,12 @@ class LogEntryEndpoints(securedEndpoint: SecuredEndpoint) {
       .in(basePath)
       .in(jsonBody[LogEntryDto])
       .out(jsonBody[TgJsonSuccess[LogEntryDto]])
+
+  val saveBulkEndpoint: TgSecuredEndpoint[CreateLogEntriesBulkReq, CreateLogEntriesBulkResp] =
+    securedEndpoint.endpoint.post
+      .in(basePath / "bulk")
+      .in(jsonBody[CreateLogEntriesBulkReq])
+      .out(jsonBody[TgJsonSuccess[CreateLogEntriesBulkResp]])
 
   val findByTaskId: TgSecuredEndpoint[(UUID, PageRequest), PaginatedResponse[LogEntryDto]] =
     securedEndpoint.endpoint.get
