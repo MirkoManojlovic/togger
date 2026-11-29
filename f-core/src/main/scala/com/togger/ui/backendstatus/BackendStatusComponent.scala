@@ -10,7 +10,7 @@ import com.togger.ui.modal.PlainModalVariant
 import com.togger.ui.modal.PlainTextModalMessage
 
 /** Public page: it must work without a session and while the backend is down. */
-class BackendStatusComponent(store: BackendStatusStore, modalFactory: ModalFactory) {
+class BackendStatusComponent(store: BackendStatusStore, modalFactory: ModalFactory, logs: BackendLogsComponent) {
   import BackendStatusComponent._
 
   private def actionButton(text: String)(onPress: => Unit) =
@@ -103,7 +103,8 @@ class BackendStatusComponent(store: BackendStatusStore, modalFactory: ModalFacto
                 )
               ),
               child.maybe <-- store.error.map(_.map(error => p(cls("mb-3 text-sm text-danger"), role("alert"), error))),
-              if (store.isControllable) div(cls("mt-2"), buttons(None, None)) else webNote
+              if (store.isControllable) div(cls("mt-2"), buttons(None, None)) else webNote,
+              if (store.isControllable) logs.element else emptyNode
             )
           )
         )

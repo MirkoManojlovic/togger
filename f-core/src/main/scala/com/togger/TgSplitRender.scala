@@ -32,8 +32,11 @@ import com.togger.ui.backendstatus.BackendControl
 import com.togger.ui.backendstatus.BackendHealthFeService
 import com.togger.ui.backendstatus.BackendHealthFeServiceImpl
 import com.togger.ui.backendstatus.BackendHealthFeServicePreview
+import com.togger.ui.backendstatus.BackendLogsComponent
 import com.togger.ui.backendstatus.BackendStatusComponent
 import com.togger.ui.backendstatus.BackendStatusStore
+import com.togger.ui.backendstatus.LogsControl
+import com.togger.ui.backendstatus.LogsStore
 import com.togger.ui.components.TgBreadcrumbTrail
 import com.togger.ui.components.TgBreadcrumbs
 import com.togger.ui.contributions.ContributionsComponent
@@ -443,6 +446,7 @@ class TgSplitRender(router: TgRouter[FrontendPage], previewConfig: PreviewConfig
     if (previewConfig.enabled) new BackendHealthFeServicePreview
     else new BackendHealthFeServiceImpl(unprotectedBackendClient)
   lazy val backendStatusStore = new BackendStatusStore(backendHealthService, new BackendControl)
+  lazy val backendLogsComponent = new BackendLogsComponent(new LogsStore(new LogsControl), tgDateFormater)
 
   lazy val updaterStore = new UpdaterStore
   updaterStore.checkOnStartup(version =>
@@ -528,9 +532,10 @@ class TgSplitRender(router: TgRouter[FrontendPage], previewConfig: PreviewConfig
           child <-- signal
             .map(page => authenticationRouteGuard.canVisitPage(page))
             .map {
-              case HomePage          => router.route(ShowAllOrganizationsPage()); div()
-              case BackendStatusPage => new BackendStatusComponent(backendStatusStore, modalFactory).element
-              case LoginPage         => new LoginComponent(router, loginService, spinnerService, modalFactory).element
+              case HomePage => router.route(ShowAllOrganizationsPage()); div()
+              case BackendStatusPage =>
+                new BackendStatusComponent(backendStatusStore, modalFactory, backendLogsComponent).element
+              case LoginPage => new LoginComponent(router, loginService, spinnerService, modalFactory).element
               case ChangePasswordPage =>
                 new ChangePasswordComponent(changePasswordService, accountService, spinnerService, modalFactory).element
               case ChangeAccountInfoPage =>
