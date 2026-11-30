@@ -11,4 +11,8 @@ case class DeletedEntity(projectId: UUID, entityType: String, entityId: UUID, de
 object DeletedEntityType {
   val Task: String = "tasks"
   val LogEntry: String = "logentries"
+  val Milestone: String = "milestones"
+  val MilestoneStep: String = "milestonesteps"
+  val MilestoneDate: String = "milestonedates"
+  val MilestoneSummary: String = "milestonesummaries"
 }

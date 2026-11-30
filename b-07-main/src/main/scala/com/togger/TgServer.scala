@@ -360,7 +360,8 @@ class DependenciesModule(
 
   lazy val milestoneRepo = new MilestoneRepoImpl
   lazy val milestoneVersionRepo = new MilestoneVersionRepoImpl
-  lazy val milestoneService = new MilestoneService(milestoneRepo, milestoneVersionRepo, transactor)
+  lazy val milestoneService =
+    new MilestoneService(milestoneRepo, milestoneVersionRepo, deletedEntityRepo, tgClock, transactor)
   lazy val milestoneEndpoints = new MilestoneEndpoints(securedEndpoint)
   lazy val dateRangeValidation = new DateRangeValidation
   lazy val milestoneController =
@@ -375,7 +376,14 @@ class DependenciesModule(
 
   lazy val milestoneStepRepo = new MilestoneStepRepoImpl
   lazy val milestoneStepVersionRepo = new MilestoneStepVersionRepoImpl
-  lazy val milestoneStepService = new MilestoneStepService(milestoneStepRepo, milestoneStepVersionRepo, transactor)
+  lazy val milestoneStepService = new MilestoneStepService(
+    milestoneStepRepo,
+    milestoneStepVersionRepo,
+    milestoneRepo,
+    deletedEntityRepo,
+    tgClock,
+    transactor
+  )
   lazy val milestoneStepEndpoints = new MilestoneStepEndpoints(securedEndpoint)
   lazy val milestoneStepController = new MilestoneStepController(
     milestoneStepEndpoints,
@@ -420,14 +428,28 @@ class DependenciesModule(
 
   lazy val milestoneDateRepo = new MilestoneDateRepoImpl
   lazy val milestoneDateVersionRepo = new MilestoneDateVersionRepoImpl
-  lazy val milestoneDateService = new MilestoneDateService(milestoneDateRepo, milestoneDateVersionRepo, transactor)
+  lazy val milestoneDateService = new MilestoneDateService(
+    milestoneDateRepo,
+    milestoneDateVersionRepo,
+    milestoneRepo,
+    deletedEntityRepo,
+    tgClock,
+    transactor
+  )
   lazy val milestoneDateEndpoints = new MilestoneDateEndpoints(securedEndpoint)
   lazy val milestoneDateController =
     new MilestoneDateController(milestoneDateEndpoints, milestoneDateService, milestoneService, dateRangeValidation)
   lazy val milestoneSummaryRepo = new MilestoneSummaryRepoImpl
   lazy val milestoneSummaryVersionRepo = new MilestoneSummaryVersionRepoImpl
   lazy val milestoneSummaryService =
-    new MilestoneSummaryService(milestoneSummaryRepo, milestoneSummaryVersionRepo, transactor)
+    new MilestoneSummaryService(
+      milestoneSummaryRepo,
+      milestoneSummaryVersionRepo,
+      milestoneRepo,
+      deletedEntityRepo,
+      tgClock,
+      transactor
+    )
   lazy val milestoneSummaryEndpoints = new MilestoneSummaryEndpoints(securedEndpoint)
   lazy val milestoneSummaryController = new MilestoneSummaryController(
     milestoneSummaryEndpoints,

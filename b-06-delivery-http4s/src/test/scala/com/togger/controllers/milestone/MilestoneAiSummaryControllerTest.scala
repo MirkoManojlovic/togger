@@ -59,6 +59,7 @@ class MilestoneAiSummaryControllerTest extends AnyWordSpec with Matchers {
     override def insert(milestone: Milestone) = ???
     override def insertWithId(milestone: Milestone) = ???
     override def deleteById(id: UUID) = ???
+    override def findChildIds(milestoneId: UUID) = ???
     override def findPaginatedByProjectId(
       projectId: UUID,
       filter: com.togger.dto.MilestoneFilter,
@@ -72,7 +73,7 @@ class MilestoneAiSummaryControllerTest extends AnyWordSpec with Matchers {
     new MilestoneAiSummaryController(
       new MilestoneAiSummaryStreamEndpoints(new SecuredEndpoint(securityLogic)),
       new MilestoneAiSummaryService(null, null, new TgAiService(null, null), transactor),
-      new MilestoneService(new StubMilestoneRepo, null, transactor),
+      new MilestoneService(new StubMilestoneRepo, null, null, null, transactor),
       new DateRangeValidation,
       new ContributionService(null: ContributionRepo, null: ProjectRepo, new StubProjectAccountRepo, transactor)
     )

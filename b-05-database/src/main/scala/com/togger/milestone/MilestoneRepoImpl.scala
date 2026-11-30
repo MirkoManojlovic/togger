@@ -58,6 +58,13 @@ class MilestoneRepoImpl extends MilestoneRepo {
       numDeleted => s"Milestone deleted ${sp(numDeleted)}"
     )
 
+  override def findChildIds(milestoneId: UUID): ConnectionIO[MilestoneChildIds] =
+    for {
+      steps <- sql"select id from milestone_step where milestone_id = $milestoneId".query[UUID].to[List]
+      dates <- sql"select id from milestone_date where milestone_id = $milestoneId".query[UUID].to[List]
+      summaries <- sql"select id from milestone_summary where milestone_id = $milestoneId".query[UUID].to[List]
+    } yield MilestoneChildIds(steps, dates, summaries)
+
   override def findPaginatedByProjectId(
     projectId: UUID,
     filter: MilestoneFilter,

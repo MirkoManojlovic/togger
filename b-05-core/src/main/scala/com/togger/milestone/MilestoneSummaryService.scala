@@ -4,6 +4,10 @@ import cats.effect.IO
 import cats.implicits._
 import com.togger.common.DbPageRequest
 import com.togger.common.PaginatedResponse
+import com.togger.common.TgClock
+import com.togger.deletedentity.DeletedEntity
+import com.togger.deletedentity.DeletedEntityRepo
+import com.togger.deletedentity.DeletedEntityType
 import com.togger.logging.TgLogging
 import com.togger.milestone.MilestoneSummaryError.CannotDeleteLastVersion
 import com.togger.milestone.MilestoneSummaryError.CannotEditLatestVersion
@@ -22,6 +26,9 @@ import java.util.UUID
 class MilestoneSummaryService(
   milestoneSummaryRepo: MilestoneSummaryRepo,
   milestoneSummaryVersionRepo: MilestoneSummaryVersionRepo,
+  milestoneRepo: MilestoneRepo,
+  deletedEntityRepo: DeletedEntityRepo,
+  tgClock: TgClock,
   transactor: Transactor[IO]
 ) extends TgLogging {
 
@@ -161,7 +168,23 @@ class MilestoneSummaryService(
         IO.pure(Left(VersionNotFound))
       }
 
+  /** The tombstone is written in the same transaction, for the export. */
   def deleteMilestoneSummary(id: UUID): IO[Int] =
-    milestoneSummaryRepo.deleteById(id).transact(transactor)
+    (for {
+      found <- milestoneSummaryRepo.findById(id).attempt
+      deleted <- milestoneSummaryRepo.deleteById(id)
+      _ <- found match {
+        case Right(summary) if deleted > 0 =>
+          insertTombstone(summary.milestoneId, DeletedEntityType.MilestoneSummary, id)
+        case _ => 0.pure[ConnectionIO]
+      }
+    } yield deleted).transact(transactor)
+
+  private def insertTombstone(milestoneId: UUID, entityType: String, id: UUID): ConnectionIO[Int] =
+    milestoneRepo
+      .findById(milestoneId)
+      .flatMap(milestone =>
+        deletedEntityRepo.insertAll(List(DeletedEntity(milestone.projectId, entityType, id, tgClock.currentInstant)))
+      )
 
 }

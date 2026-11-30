@@ -161,6 +161,8 @@ trait SeedAppModule {
     new MilestoneService(
       milestoneRepo = milestoneRepo,
       milestoneVersionRepo = milestoneVersionRepo,
+      deletedEntityRepo = deletedEntityRepo,
+      tgClock = tgClock,
       transactor = xa
     )
 

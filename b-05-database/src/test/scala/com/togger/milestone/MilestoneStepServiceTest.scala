@@ -3,7 +3,9 @@ package com.togger.milestone
 import cats.effect.unsafe.implicits.global
 import cats.implicits._
 import com.togger.TestLoggingJvm
+import com.togger.common.TgClockImpl
 import com.togger.common.TimeHelpers
+import com.togger.deletedentity.DeletedEntityRepo
 import com.togger.db.MockedTransactor
 import com.togger.milestone.MilestoneStepError.DefaultStepCannotBeDeleted
 import com.togger.milestone.MilestoneStepError.DefaultStepCannotBeEdited
@@ -34,7 +36,11 @@ class MilestoneStepServiceTest
 
   private val stepRepo: MilestoneStepRepo = mock[MilestoneStepRepo]
   private val versionRepo: MilestoneStepVersionRepo = mock[MilestoneStepVersionRepo]
-  private val service = new MilestoneStepService(stepRepo, versionRepo, transactorMock)
+  private val deletedEntityRepo: DeletedEntityRepo = mock[DeletedEntityRepo]
+  private val milestoneRepo: MilestoneRepo = mock[MilestoneRepo]
+
+  private val service =
+    new MilestoneStepService(stepRepo, versionRepo, milestoneRepo, deletedEntityRepo, new TgClockImpl, transactorMock)
 
   private val milestoneId = UUID.randomUUID()
 
@@ -190,6 +196,10 @@ class MilestoneStepServiceTest
         .expects(List(step.id))
         .returns(Map.empty[UUID, MilestoneStepTaskCounts].pure[ConnectionIO])
       (stepRepo.deleteById _).expects(step.id).returns(1.pure[ConnectionIO])
+      (milestoneRepo.findById _)
+        .expects(milestoneId)
+        .returns(Milestone(milestoneId, UUID.randomUUID(), nowAsInstant).pure[ConnectionIO])
+      (deletedEntityRepo.insertAll _).expects(*).returns(1.pure[ConnectionIO])
 
       service.deleteMilestoneStep(step.id).unsafeToFuture().map(_ shouldBe Right(1))
     }
