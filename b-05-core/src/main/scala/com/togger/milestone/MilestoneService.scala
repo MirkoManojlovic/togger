@@ -4,6 +4,10 @@ import cats.effect.IO
 import cats.implicits._
 import com.togger.common.DbPageRequest
 import com.togger.common.PaginatedResponse
+import com.togger.common.TgClock
+import com.togger.deletedentity.DeletedEntity
+import com.togger.deletedentity.DeletedEntityRepo
+import com.togger.deletedentity.DeletedEntityType
 import com.togger.dto.MilestoneFilter
 import com.togger.logging.TgLogging
 import com.togger.milestone.MilestoneError.CannotDeleteLastVersion
@@ -12,6 +16,7 @@ import com.togger.milestone.MilestoneError.MilestoneError
 import com.togger.milestone.MilestoneError.MilestoneNotFound
 import com.togger.milestone.MilestoneError.VersionNotFound
 import com.togger.util.SplunkMacro.sp
+import doobie.ConnectionIO
 import doobie.Transactor
 import doobie.implicits._
 import doobie.util.invariant.UnexpectedEnd
@@ -22,6 +27,8 @@ import java.util.UUID
 class MilestoneService(
   milestoneRepo: MilestoneRepo,
   milestoneVersionRepo: MilestoneVersionRepo,
+  deletedEntityRepo: DeletedEntityRepo,
+  tgClock: TgClock,
   transactor: Transactor[IO]
 ) extends TgLogging {
 
@@ -134,7 +141,30 @@ class MilestoneService(
         IO.pure(Left(VersionNotFound))
       }
 
+  /** The tombstones of the milestone and of its steps, dates and summaries are written in the same transaction, for the
+    * export.
+    */
   def deleteMilestone(id: UUID): IO[Int] =
-    milestoneRepo.deleteById(id).transact(transactor)
+    (for {
+      milestone <- milestoneRepo.findById(id).attempt
+      children <- milestone.fold(
+        _ => MilestoneChildIds(Nil, Nil, Nil).pure[ConnectionIO],
+        _ => milestoneRepo.findChildIds(id)
+      )
+      deleted <- milestoneRepo.deleteById(id)
+      deletedAt = tgClock.currentInstant
+      _ <- milestone match {
+        case Right(found) if deleted > 0 =>
+          def tombstones(entityType: String, ids: List[UUID]) =
+            ids.map(DeletedEntity(found.projectId, entityType, _, deletedAt))
+          deletedEntityRepo.insertAll(
+            tombstones(DeletedEntityType.Milestone, List(id)) ++
+              tombstones(DeletedEntityType.MilestoneStep, children.steps) ++
+              tombstones(DeletedEntityType.MilestoneDate, children.dates) ++
+              tombstones(DeletedEntityType.MilestoneSummary, children.summaries)
+          )
+        case _ => 0.pure[ConnectionIO]
+      }
+    } yield deleted).transact(transactor)
 
 }

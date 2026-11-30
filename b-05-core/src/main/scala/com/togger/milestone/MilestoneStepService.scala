@@ -4,6 +4,10 @@ import cats.effect.IO
 import cats.implicits._
 import com.togger.common.DbPageRequest
 import com.togger.common.PaginatedResponse
+import com.togger.common.TgClock
+import com.togger.deletedentity.DeletedEntity
+import com.togger.deletedentity.DeletedEntityRepo
+import com.togger.deletedentity.DeletedEntityType
 import com.togger.logging.TgLogging
 import com.togger.milestone.MilestoneStepError.DefaultStepCannotBeDeleted
 import com.togger.milestone.MilestoneStepError.DefaultStepCannotBeEdited
@@ -26,6 +30,9 @@ import java.util.UUID
 class MilestoneStepService(
   milestoneStepRepo: MilestoneStepRepo,
   milestoneStepVersionRepo: MilestoneStepVersionRepo,
+  milestoneRepo: MilestoneRepo,
+  deletedEntityRepo: DeletedEntityRepo,
+  tgClock: TgClock,
   transactor: Transactor[IO]
 ) extends TgLogging {
 
@@ -187,8 +194,16 @@ class MilestoneStepService(
         else if (siblings.size <= 1) (LastStepOfMilestone: MilestoneStepError).asLeft[Int].pure[ConnectionIO]
         else if (tasks.get(id).exists(_.total > 0))
           (StepHasTasks(tasks(id).total): MilestoneStepError).asLeft[Int].pure[ConnectionIO]
-        else milestoneStepRepo.deleteById(id).map(_.asRight[MilestoneStepError])
+        else deleteWithTombstone(step).map(_.asRight[MilestoneStepError])
     } yield result).transact(transactor).recoverWith { case UnexpectedEnd => IO.pure(Left(MilestoneStepNotFound)) }
+
+  private def deleteWithTombstone(step: MilestoneStep): ConnectionIO[Int] =
+    for {
+      deleted <- milestoneStepRepo.deleteById(step.id)
+      milestone <- milestoneRepo.findById(step.milestoneId)
+      tombstone = DeletedEntity(milestone.projectId, DeletedEntityType.MilestoneStep, step.id, tgClock.currentInstant)
+      _ <- if (deleted > 0) deletedEntityRepo.insertAll(List(tombstone)) else 0.pure[ConnectionIO]
+    } yield deleted
 
   /** The milestone of each step; a step that does not exist is absent from the result. */
   def findMilestoneIdsByStepIds(stepIds: Iterable[UUID]): IO[Map[UUID, UUID]] =

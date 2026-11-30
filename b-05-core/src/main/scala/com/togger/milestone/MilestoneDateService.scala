@@ -4,6 +4,10 @@ import cats.effect.IO
 import cats.implicits._
 import com.togger.common.DbPageRequest
 import com.togger.common.PaginatedResponse
+import com.togger.common.TgClock
+import com.togger.deletedentity.DeletedEntity
+import com.togger.deletedentity.DeletedEntityRepo
+import com.togger.deletedentity.DeletedEntityType
 import com.togger.logging.TgLogging
 import com.togger.milestone.MilestoneDateError.CannotDeleteLastVersion
 import com.togger.milestone.MilestoneDateError.CannotEditLatestVersion
@@ -21,6 +25,9 @@ import java.util.UUID
 class MilestoneDateService(
   milestoneDateRepo: MilestoneDateRepo,
   milestoneDateVersionRepo: MilestoneDateVersionRepo,
+  milestoneRepo: MilestoneRepo,
+  deletedEntityRepo: DeletedEntityRepo,
+  tgClock: TgClock,
   transactor: Transactor[IO]
 ) extends TgLogging {
 
@@ -139,7 +146,22 @@ class MilestoneDateService(
         IO.pure(Left(VersionNotFound))
       }
 
+  /** The tombstone is written in the same transaction, for the export. */
   def deleteMilestoneDate(id: UUID): IO[Int] =
-    milestoneDateRepo.deleteById(id).transact(transactor)
+    (for {
+      found <- milestoneDateRepo.findById(id).attempt
+      deleted <- milestoneDateRepo.deleteById(id)
+      _ <- found match {
+        case Right(date) if deleted > 0 => insertTombstone(date.milestoneId, DeletedEntityType.MilestoneDate, id)
+        case _                          => 0.pure[ConnectionIO]
+      }
+    } yield deleted).transact(transactor)
+
+  private def insertTombstone(milestoneId: UUID, entityType: String, id: UUID): ConnectionIO[Int] =
+    milestoneRepo
+      .findById(milestoneId)
+      .flatMap(milestone =>
+        deletedEntityRepo.insertAll(List(DeletedEntity(milestone.projectId, entityType, id, tgClock.currentInstant)))
+      )
 
 }

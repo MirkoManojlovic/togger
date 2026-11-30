@@ -5,8 +5,10 @@ import cats.implicits._
 import com.togger.TestLoggingJvm
 import com.togger.common.DbPageRequest
 import com.togger.common.PaginatedResponse
+import com.togger.common.TgClockImpl
 import com.togger.common.TimeHelpers
 import com.togger.db.MockedTransactor
+import com.togger.deletedentity.DeletedEntityRepo
 import com.togger.milestone.MilestoneSummaryError.CannotDeleteLastVersion
 import com.togger.milestone.MilestoneSummaryError.CannotEditLatestVersion
 import com.togger.suites.TestNameHelper
@@ -33,7 +35,16 @@ class MilestoneSummaryServiceTest
   val milestoneSummaryRepo: MilestoneSummaryRepo = mock[MilestoneSummaryRepo]
   val milestoneSummaryVersionRepo: MilestoneSummaryVersionRepo = mock[MilestoneSummaryVersionRepo]
 
-  val service = new MilestoneSummaryService(milestoneSummaryRepo, milestoneSummaryVersionRepo, transactorMock)
+  val deletedEntityRepo: DeletedEntityRepo = mock[DeletedEntityRepo]
+
+  val service = new MilestoneSummaryService(
+    milestoneSummaryRepo,
+    milestoneSummaryVersionRepo,
+    mock[MilestoneRepo],
+    deletedEntityRepo,
+    new TgClockImpl,
+    transactorMock
+  )
 
   val milestoneId: UUID = UUID.randomUUID()
 

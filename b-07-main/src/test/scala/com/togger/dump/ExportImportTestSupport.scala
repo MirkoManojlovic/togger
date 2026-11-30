@@ -191,6 +191,29 @@ trait ExportImportTestSupport
   def newLogEntryService(transactor: Transactor[IO]) =
     new LogEntryService(logEntryRepo, logEntryVersionRepo, taskRepo, deletedEntityRepo, new TgClockImpl, transactor)
 
+  def newMilestoneService(transactor: Transactor[IO]) =
+    new MilestoneService(milestoneRepo, milestoneVersionRepo, deletedEntityRepo, new TgClockImpl, transactor)
+
+  def newMilestoneStepService(transactor: Transactor[IO]) =
+    new MilestoneStepService(
+      milestoneStepRepo,
+      milestoneStepVersionRepo,
+      milestoneRepo,
+      deletedEntityRepo,
+      new TgClockImpl,
+      transactor
+    )
+
+  def newMilestoneDateService(transactor: Transactor[IO]) =
+    new MilestoneDateService(
+      milestoneDateRepo,
+      milestoneDateVersionRepo,
+      milestoneRepo,
+      deletedEntityRepo,
+      new TgClockImpl,
+      transactor
+    )
+
   def newExportService(transactor: Transactor[IO]) =
     new DataExportService(
       dataExportRepo,

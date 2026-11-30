@@ -58,6 +58,7 @@ class MilestoneSummaryControllerTest extends AnyWordSpec with Matchers {
     override def insert(milestone: Milestone) = ???
     override def insertWithId(milestone: Milestone) = ???
     override def deleteById(id: UUID) = ???
+    override def findChildIds(milestoneId: UUID) = ???
     override def findPaginatedByProjectId(
       projectId: UUID,
       filter: com.togger.dto.MilestoneFilter,
@@ -70,8 +71,8 @@ class MilestoneSummaryControllerTest extends AnyWordSpec with Matchers {
     val transactor = new MockedTransactor {}.transactorMock
     new MilestoneSummaryController(
       new MilestoneSummaryEndpoints(new SecuredEndpoint(securityLogic)),
-      new MilestoneSummaryService(null, null, transactor),
-      new MilestoneService(new StubMilestoneRepo, null, transactor),
+      new MilestoneSummaryService(null, null, null, null, null, transactor),
+      new MilestoneService(new StubMilestoneRepo, null, null, null, transactor),
       new DateRangeValidation,
       new ContributionService(null: ContributionRepo, null: ProjectRepo, new StubProjectAccountRepo, transactor)
     )
