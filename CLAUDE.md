@@ -264,7 +264,13 @@ deletion (`Skipped`), and records the tombstone either way; an entity that the p
 tree that has not changed it since, a newer copy comes back and clears the tombstone. "Changed" is the newest
 `createdAt`/`updatedAt` in the entity, as in the index. The checks report `PendingDelete` (disk deleted, database still
 has it: pending import) and `Deleted` (database deleted, disk still has it: pending export). The import asks for
-confirmation in the UI (`ImportDeletions`) before it deletes. Only tasks and log entries have tombstones so far; other entity types are deleted from the tree without one.
+confirmation in the UI (`ImportDeletions`) before it deletes. Milestones have tombstones too, and so do their steps, dates and summaries, which have no folder of their own
+(they are nested in `milestones/<id>.json`): `DeletedEntityType.MilestoneStep`/`MilestoneDate`/`MilestoneSummary`
+(`milestonesteps`, `milestonedates`, `milestonesummaries`) key a tombstone by the id of the child. `MilestoneService.deleteMilestone`
+also writes the tombstones of its steps, dates and summaries. The import skips a tombstoned child unless the tree changed it
+after the deletion, and never deletes what the services guard (a milestone or step with tasks, the default step, the last step:
+`Skipped`). Deleted children are reported under their milestone; they have no `PendingDelete` status of their own, only the
+milestone shows as out of sync. Other entity types are deleted from the tree without a tombstone.
 
 **Log entry date:** a `LogEntry` has a `logDate` (the day it is for, `LocalDate`) apart from `createdAt` (the real time it
 was written, set by the backend clock; the client sends only `logDate`). A task has at most one entry per `logDate`
