@@ -14,6 +14,9 @@ import com.togger.dto.organization.OrganizationProjectResp
 import com.togger.logentry.LogEntryStatus
 import com.togger.markdown.TgMarkdown
 import com.togger.ui.auth.AccountService
+import com.togger.ui.components.DaySelectionChips
+import com.togger.ui.components.DaySelectionPanel
+import com.togger.ui.components.DaySelectionState
 import com.togger.ui.components.DropdownMeta
 import com.togger.ui.components.LogEntryCalendarComponent
 import com.togger.ui.components.LogEntryStatusBadgeColor.LogEntryStatusBadgeColorOps
@@ -610,6 +613,7 @@ class SlackerComponent(
   ): HtmlElement = {
     val selectedDay = Var(Option.empty[LocalDate])
     val dayEntries = (day: LocalDate) => task.logEntries.filter(e => e.logDate == day).sortBy(_.createdAt)
+    val daySelection = DaySelectionState(selectable = () => selectableDaysOf(key, task).toSet)
     div(
       cls("flex flex-col items-start gap-6 rounded-base border border-default-medium p-3 shadow-md"),
       div(
@@ -629,21 +633,56 @@ class SlackerComponent(
           case Some(day) => dayView(day, dayEntries(day))
         }
       ),
-      new LogEntryCalendarComponent(
-        task.logEntries,
-        tgDateFormater,
-        projectWorkDays,
-        selectedDay,
-        startDate = Some(task.startDate),
-        dueDate = Some(task.dueDate),
-        markedDay = Some(key.date),
-        extraDays = task.missingDays,
-        pendingStatuses = state.signal.map(_.pendingStatuses(task.taskId)).distinct,
-        onMissingDayClick = Some(day => jumpTo(_ == SlackerPosition.Fill(task.taskId, day)))
-      ).tinyElement
-        .amend(cls("order-first shrink-0 self-center"))
+      div(
+        cls("order-first flex shrink-0 flex-col gap-2 self-center"),
+        new LogEntryCalendarComponent(
+          task.logEntries,
+          tgDateFormater,
+          projectWorkDays,
+          selectedDay,
+          startDate = Some(task.startDate),
+          dueDate = Some(task.dueDate),
+          markedDay = Some(key.date),
+          extraDays = task.missingDays,
+          pendingStatuses = state.signal.map(_.pendingStatuses(task.taskId)).distinct,
+          onMissingDayClick = Some(day => jumpTo(_ == SlackerPosition.Fill(task.taskId, day))),
+          daySelection = Some(daySelection)
+        ).tinyElement
+          .amend(cls("rounded-base ring-1 ring-brand-subtle") <-- daySelection.modeVar.signal),
+        daySelectionPanel(key, task, daySelection)
+      )
     )
   }
+
+  /** The days a draft can be copied to: those of the task still to log that have no draft yet. */
+  private def selectableDaysOf(key: SlackerEntryKey, task: TeamDailyTaskPlan): List[LocalDate] = {
+    val current = state.now()
+    SlackerPlan.selectableDays(task, current.pastFirst, current.entries, key.date)
+  }
+
+  private def daySelectionPanel(
+    key: SlackerEntryKey,
+    task: TeamDailyTaskPlan,
+    selection: DaySelectionState
+  ): HtmlElement =
+    new DaySelectionPanel(
+      selection,
+      chips = state.signal.map { current =>
+        DaySelectionChips.of(
+          key.date,
+          SlackerPlan.selectableDays(task, current.pastFirst, current.entries, key.date)
+        )
+      },
+      canApply = state.signal.map(_.entries.contains(key)).distinct,
+      applyHint = "Fill in this day first: its status and text are what gets copied.",
+      onApply = days => {
+        val before = state.now().entries.size
+        state.update(current => current.copy(entries = SlackerPlan.applyTo(current.entries, task, key, days)))
+        val copied = state.now().entries.size - before
+        selection.turnOff()
+        toast.success(if (copied == 1) "Copied to 1 day" else s"Copied to $copied days")
+      }
+    ).element
 
   private def fillForm(taskId: UUID, date: LocalDate): HtmlElement = {
     val key = SlackerEntryKey(taskId, date)
