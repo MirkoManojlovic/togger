@@ -6,8 +6,8 @@ import com.raquo.laminar.api.L._
 import com.togger.common.TgClock
 import com.togger.components.button.TgHtmlButton
 import com.togger.dto.CreateLogEntriesBulkReq
-import com.togger.logentry.LogEntryDays
 import com.togger.dto.LogEntryDto
+import com.togger.logentry.LogEntryDays
 import com.togger.logentry.LogEntryStatus
 import com.togger.markdown.TgMarkdown
 import com.togger.routes.FrontendPage

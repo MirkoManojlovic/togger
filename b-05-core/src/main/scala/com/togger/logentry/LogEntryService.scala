@@ -5,10 +5,10 @@ import cats.implicits._
 import com.togger.common.DbPageRequest
 import com.togger.common.PaginatedResponse
 import com.togger.common.TgClock
+import com.togger.common.TgError
 import com.togger.deletedentity.DeletedEntity
 import com.togger.deletedentity.DeletedEntityRepo
 import com.togger.deletedentity.DeletedEntityType
-import com.togger.common.TgError
 import com.togger.dto.LogEntryFilter
 import com.togger.logentry.LogEntryError.CannotDeleteLastVersion
 import com.togger.logentry.LogEntryError.CannotEditLatestVersion

@@ -15,11 +15,11 @@ import com.togger.dto.organization.OrganizationProjectResp
 import com.togger.logentry.LogEntryStatus
 import com.togger.markdown.TgMarkdown
 import com.togger.ui.auth.AccountService
-import com.togger.ui.components.DropdownMeta
 import com.togger.ui.components.DayChip
 import com.togger.ui.components.DaySelectionChips
 import com.togger.ui.components.DaySelectionPanel
 import com.togger.ui.components.DaySelectionState
+import com.togger.ui.components.DropdownMeta
 import com.togger.ui.components.LogEntryCalendarComponent
 import com.togger.ui.components.LogEntryStatusBadgeColor.LogEntryStatusBadgeColorOps
 import com.togger.ui.components.TaskStatusBadgeColor
