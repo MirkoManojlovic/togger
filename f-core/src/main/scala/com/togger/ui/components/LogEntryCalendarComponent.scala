@@ -21,6 +21,9 @@ import java.time.LocalDate
   * a dashed cell: it is not saved yet, and clicking a day without a saved entry that is an extra day or has a pending
   * status calls `onMissingDayClick` instead of toggling it. The task's `startDate` and `dueDate` are marked on it when
   * they fall in the days shown.
+  *
+  * With a `daySelection`, a click on a cell of the mini grid picks that day (or takes it back) while the select mode is
+  * on, if the day is selectable, and does nothing otherwise; outside the mode the clicks work as described above.
   */
 class LogEntryCalendarComponent(
   logEntries: Seq[LogEntryDto],
@@ -32,7 +35,8 @@ class LogEntryCalendarComponent(
   markedDay: Option[LocalDate] = None,
   extraDays: Seq[LocalDate] = Seq.empty,
   pendingStatuses: Signal[Map[LocalDate, LogEntryStatus]] = Val(Map.empty),
-  onMissingDayClick: Option[LocalDate => Unit] = None
+  onMissingDayClick: Option[LocalDate => Unit] = None,
+  daySelection: Option[DaySelectionState] = None
 ) {
   import LogEntryCalendarComponent.{DateMark, isWorkDay, TinyWeeks}
 
@@ -162,11 +166,24 @@ class LogEntryCalendarComponent(
       cls <-- pendingStatuses.map(pending => if (pending.contains(day)) "border-dashed" else ""),
       title((tooltipOf(day, entries) +: marks.map(_.title)).filter(_.nonEmpty).mkString("\n")),
       onClick.compose(_.withCurrentValueOf(pendingStatuses)) --> { case (_, pending) =>
-        onMissingDayClick.filter(_ => entries.isEmpty && (pending.contains(day) || extraDays.contains(day))) match {
-          case Some(navigate) => navigate(day)
-          case None           => selectedDayVar.update(current => if (current.contains(day)) None else Some(day))
+        daySelection.filter(_.modeVar.now()) match {
+          case Some(selection) =>
+            selection.selectionVar.update(_.toggle(day, selection.selectable()))
+          case None =>
+            onMissingDayClick
+              .filter(_ => entries.isEmpty && (pending.contains(day) || extraDays.contains(day))) match {
+              case Some(navigate) => navigate(day)
+              case None           => selectedDayVar.update(current => if (current.contains(day)) None else Some(day))
+            }
         }
       },
+      daySelection.map(selection =>
+        cls <-- selection.modeVar.signal.combineWith(selection.selectionVar.signal).map { case (selecting, picked) =>
+          if (picked.picked.contains(day)) "bg-brand-soft! ring-2 ring-brand"
+          else if (selecting && !selection.selectable()(day)) "opacity-40 cursor-not-allowed!"
+          else ""
+        }
+      ),
       span(
         cls("absolute start-1 top-1 text-[10px] leading-none text-body-subtle"),
         if (startsMonth) s"${day.getDayOfMonth} ${monthAbbrev(day)}" else day.getDayOfMonth.toString
