@@ -248,18 +248,13 @@ class TaskFeServicePreview(
       } yield (task, version)
       bounds match {
         case None => PreviewResponses.notFound[CreateLogEntriesBulkResp]
-        case Some(_) if !LogEntryDays.isValidRange(req.from, req.to) =>
-          PreviewResponses.badRequest[CreateLogEntriesBulkResp]("The end of the date range is before its start")
-        case Some(_) if LogEntryDays.rangeLength(req.from, req.to) > LogEntryDays.MaxRangeDays =>
-          PreviewResponses.badRequest[CreateLogEntriesBulkResp](
-            s"The date range is longer than ${LogEntryDays.MaxRangeDays} days"
-          )
+        case Some(_) if req.dates.isEmpty =>
+          PreviewResponses.badRequest[CreateLogEntriesBulkResp]("No days were selected")
+        case Some(_) if req.dates.distinct.size > LogEntryDays.MaxDays =>
+          PreviewResponses.badRequest[CreateLogEntriesBulkResp](s"More than ${LogEntryDays.MaxDays} days were selected")
         case Some((task, version)) =>
           val plan = LogEntryDays.plan(
-            req.from,
-            req.to,
-            req.skipNonWorkingDays,
-            projects.projects.find(task.projectId).fold(allDays)(workDays),
+            req.dates,
             version.startDate,
             version.endDate.getOrElse(LocalDate.MAX),
             data.logEntriesOf(task.id).map(_.logDate).toSet

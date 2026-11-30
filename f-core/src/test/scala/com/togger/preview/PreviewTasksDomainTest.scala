@@ -218,12 +218,12 @@ class PreviewTasksDomainTest extends AsyncJsWordSpec {
       }
     }
 
-    "save the same log entry for a range of days and report the skipped ones" in { _ =>
+    "save the same log entry for the picked days and report the skipped ones" in { _ =>
       val s = new Services
       val at = Instant.parse("2026-06-15T11:00:00Z")
       val taken = monday.plusDays(2)
-      def bulk(taskId: UUID, from: LocalDate, to: LocalDate) =
-        CreateLogEntriesBulkReq(taskId, "same", LogEntryStatus.InProgress, from, to, skipNonWorkingDays = true)
+      def bulk(taskId: UUID, dates: List[LocalDate]) =
+        CreateLogEntriesBulkReq(taskId, "same", LogEntryStatus.InProgress, dates)
       for {
         created <- s.env.run(s.tasks.createTask(s.newTask("Bulk")))
         taskId = created.toOption.get.task.id
@@ -242,23 +242,22 @@ class PreviewTasksDomainTest extends AsyncJsWordSpec {
             )
           )
         )
-        result <- s.env.run(s.tasks.saveLogEntriesBulk(bulk(taskId, monday, monday.plusDays(8))))
+        picked = List(monday.plusDays(4), monday, taken, monday.plusDays(1), monday.plusDays(4))
+        result <- s.env.run(s.tasks.saveLogEntriesBulk(bulk(taskId, picked)))
         stored <- s.env.run(s.tasks.findLogEntriesByTaskId(taskId, firstPage))
-        reversed <- s.env.run(s.tasks.saveLogEntriesBulk(bulk(taskId, monday.plusDays(1), monday)))
-        unknown <- s.env.run(s.tasks.saveLogEntriesBulk(bulk(UUID.randomUUID(), monday, monday)))
+        none <- s.env.run(s.tasks.saveLogEntriesBulk(bulk(taskId, Nil)))
+        unknown <- s.env.run(s.tasks.saveLogEntriesBulk(bulk(UUID.randomUUID(), List(monday))))
       } yield {
         val resp = result.toOption.get
-        resp.created.map(_.logDate) shouldBe List(1, 3, 4, 7, 8).map(monday.plusDays(_))
+        resp.created.map(_.logDate) shouldBe List(1, 4).map(monday.plusDays(_))
         resp.created.map(_.text).distinct shouldBe List("same")
         resp.created.map(_.createdByName).distinct shouldBe List("Alex Morgan")
         resp.skipped.map(s => (s.date, s.reason)) shouldBe List(
           (monday, SkipReason.OutsideTaskRange),
-          (taken, SkipReason.AlreadyHasEntry),
-          (monday.plusDays(5), SkipReason.NonWorkingDay),
-          (monday.plusDays(6), SkipReason.NonWorkingDay)
+          (taken, SkipReason.AlreadyHasEntry)
         )
-        stored.map(_.totalNumberOfItems) shouldBe Right(6L)
-        isBadRequest(reversed) shouldBe true
+        stored.map(_.totalNumberOfItems) shouldBe Right(3L)
+        isBadRequest(none) shouldBe true
         unknown.isLeft shouldBe true
       }
     }
