@@ -350,7 +350,7 @@ class DependenciesModule(
   lazy val logEntryEndpoints = new LogEntryEndpoints(securedEndpoint)
   lazy val accountNameLookup = new AccountNameLookup(accountRepo, transactor)
   lazy val logEntryController =
-    new LogEntryController(logEntryEndpoints, logEntryService, accountNameLookup, tgClock, projectRepo, taskVersionRepo)
+    new LogEntryController(logEntryEndpoints, logEntryService, accountNameLookup, tgClock, taskVersionRepo)
 
   lazy val contributionRepo = new ContributionRepoImpl
   lazy val contributionService =

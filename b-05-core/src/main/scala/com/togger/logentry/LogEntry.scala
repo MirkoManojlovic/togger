@@ -38,9 +38,5 @@ case class LogEntryWithVersions(logEntry: LogEntry, versions: Seq[LogEntryVersio
 /** The entries a bulk create made and the days it skipped. */
 case class BulkLogEntriesResult(created: List[LogEntryWithOneVersion], skipped: List[com.togger.dto.SkippedLogDay])
 
-/** What a bulk create needs besides the request: the work days of the task's project and the task's date range. */
-case class BulkPlanning(
-  workDays: Set[java.time.DayOfWeek],
-  taskStart: java.time.LocalDate,
-  taskEnd: Option[java.time.LocalDate]
-)
+/** The date range of a task: the days a bulk create can put entries on. No end date means open-ended. */
+case class TaskDates(start: java.time.LocalDate, end: Option[java.time.LocalDate])

@@ -25,11 +25,11 @@ object LogEntryError {
     override def message: String = "The task already has a log entry for that day"
   }
 
-  case object InvalidDateRange extends LogEntryError {
-    override def message: String = "The end of the date range is before its start"
+  case object NoDatesSelected extends LogEntryError {
+    override def message: String = "No days were selected"
   }
 
-  case class DateRangeTooLong(maxDays: Int) extends LogEntryError {
-    override def message: String = s"The date range is longer than $maxDays days"
+  case class TooManyDates(maxDays: Int) extends LogEntryError {
+    override def message: String = s"More than $maxDays days were selected"
   }
 }
