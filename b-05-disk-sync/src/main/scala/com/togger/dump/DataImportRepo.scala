@@ -466,8 +466,170 @@ class DataImportRepo(
     for {
       taskResults <- tasks
       logEntryResults <- logEntries
-    } yield (taskResults ++ logEntryResults).flatten
+      milestoneResults <- applyMilestoneTombstones(projectId, deletions)
+    } yield (taskResults ++ logEntryResults).flatten ++ milestoneResults
   }
+
+  private type Deletions = String => List[(UUID, Instant)]
+
+  /** A milestone takes its steps, dates and summaries with it. Nothing is deleted that the project guards: a milestone
+    * or step that tasks are in, the default step and the last step of a milestone. A step, date or summary is reported
+    * under its milestone, as it has no folder of its own.
+    */
+  private def applyMilestoneTombstones(
+    projectId: UUID,
+    deletions: Deletions
+  ): ConnectionIO[List[DataImportEntityResult]] = {
+    def record(entityType: String, id: UUID, deletedAt: Instant) =
+      deletedEntityRepo.insertAll(List(DeletedEntity(projectId, entityType, id, deletedAt)))
+
+    def keep(milestoneId: UUID, what: String, reason: String) =
+      DataImportEntityResult.skipped(DataExportEntityType.Milestone, milestoneId, s"$what $reason")
+
+    val milestones = deletions(DeletedEntityType.Milestone).traverse { case (id, deletedAt) =>
+      optional(milestoneRepo.findById(id)).flatMap {
+        case None => record(DeletedEntityType.Milestone, id, deletedAt).as(List.empty[DataImportEntityResult])
+        case Some(_) =>
+          for {
+            changedAt <- milestoneChangedAt(id)
+            tasks <- milestoneStepRepo.countTasksOfMilestone(id)
+            children <- milestoneRepo.findChildIds(id)
+            results <-
+              if (changedAt.exists(_.isAfter(deletedAt)))
+                List(keep(id, "milestone", "changed after it was deleted in the tree, so it is kept"))
+                  .pure[ConnectionIO]
+              else if (tasks > 0)
+                List(keep(id, "milestone", s"has $tasks tasks, so it is kept")).pure[ConnectionIO]
+              else
+                for {
+                  deleted <- milestoneRepo.deleteById(id)
+                  _ <- record(DeletedEntityType.Milestone, id, deletedAt)
+                  _ <- children.steps.traverse(record(DeletedEntityType.MilestoneStep, _, deletedAt))
+                  _ <- children.dates.traverse(record(DeletedEntityType.MilestoneDate, _, deletedAt))
+                  _ <- children.summaries.traverse(record(DeletedEntityType.MilestoneSummary, _, deletedAt))
+                } yield
+                  if (deleted > 0) List(DataImportEntityResult.deleted(DataExportEntityType.Milestone, id)) else Nil
+          } yield results
+      }
+    }
+
+    val steps = deletions(DeletedEntityType.MilestoneStep).traverse { case (id, deletedAt) =>
+      optional(milestoneStepRepo.findById(id)).flatMap {
+        case None => record(DeletedEntityType.MilestoneStep, id, deletedAt).as(List.empty[DataImportEntityResult])
+        case Some(step) =>
+          for {
+            changedAt <- stepChangedAt(step)
+            latest <- milestoneStepVersionRepo.findLatestByMilestoneStepId(id)
+            siblings <- milestoneStepRepo.findAllByMilestoneId(step.milestoneId)
+            tasks <- milestoneStepRepo.countTasksByStepIds(List(id))
+            taskCount = tasks.get(id).map(_.total).getOrElse(0)
+            results <-
+              if (changedAt.exists(_.isAfter(deletedAt)))
+                List(keep(step.milestoneId, "step", "changed after it was deleted in the tree, so it is kept"))
+                  .pure[ConnectionIO]
+              else if (DefaultMilestoneStep.isDefaultName(latest.name))
+                List(keep(step.milestoneId, "step", "is the default step, so it is kept")).pure[ConnectionIO]
+              else if (siblings.size <= 1)
+                List(keep(step.milestoneId, "step", "is the last step of its milestone, so it is kept"))
+                  .pure[ConnectionIO]
+              else if (taskCount > 0)
+                List(keep(step.milestoneId, "step", s"has $taskCount tasks, so it is kept")).pure[ConnectionIO]
+              else
+                for {
+                  deleted <- milestoneStepRepo.deleteById(id)
+                  _ <- record(DeletedEntityType.MilestoneStep, id, deletedAt)
+                } yield if (deleted > 0) List(deletedChild(step.milestoneId, "step")) else Nil
+          } yield results
+      }
+    }
+
+    val dates = deletions(DeletedEntityType.MilestoneDate).traverse { case (id, deletedAt) =>
+      optional(milestoneDateRepo.findById(id)).flatMap {
+        case None => record(DeletedEntityType.MilestoneDate, id, deletedAt).as(List.empty[DataImportEntityResult])
+        case Some(date) =>
+          for {
+            changedAt <- dateChangedAt(date)
+            results <-
+              if (changedAt.exists(_.isAfter(deletedAt)))
+                List(keep(date.milestoneId, "date", "changed after it was deleted in the tree, so it is kept"))
+                  .pure[ConnectionIO]
+              else
+                for {
+                  deleted <- milestoneDateRepo.deleteById(id)
+                  _ <- record(DeletedEntityType.MilestoneDate, id, deletedAt)
+                } yield if (deleted > 0) List(deletedChild(date.milestoneId, "date")) else Nil
+          } yield results
+      }
+    }
+
+    val summaries = deletions(DeletedEntityType.MilestoneSummary).traverse { case (id, deletedAt) =>
+      optional(milestoneSummaryRepo.findById(id)).flatMap {
+        case None => record(DeletedEntityType.MilestoneSummary, id, deletedAt).as(List.empty[DataImportEntityResult])
+        case Some(summary) =>
+          for {
+            changedAt <- summaryChangedAt(summary)
+            results <-
+              if (changedAt.exists(_.isAfter(deletedAt)))
+                List(keep(summary.milestoneId, "summary", "changed after it was deleted in the tree, so it is kept"))
+                  .pure[ConnectionIO]
+              else
+                for {
+                  deleted <- milestoneSummaryRepo.deleteById(id)
+                  _ <- record(DeletedEntityType.MilestoneSummary, id, deletedAt)
+                } yield if (deleted > 0) List(deletedChild(summary.milestoneId, "summary")) else Nil
+          } yield results
+      }
+    }
+
+    for {
+      milestoneResults <- milestones
+      stepResults <- steps
+      dateResults <- dates
+      summaryResults <- summaries
+    } yield (milestoneResults ++ stepResults ++ dateResults ++ summaryResults).flatten
+  }
+
+  private def deletedChild(milestoneId: UUID, what: String): DataImportEntityResult =
+    DataImportEntityResult
+      .deleted(DataExportEntityType.Milestone, milestoneId)
+      .copy(error = Some(s"$what deleted"))
+
+  private def optional[A](io: ConnectionIO[A]): ConnectionIO[Option[A]] = io.attempt.map(_.toOption)
+
+  private def newest(stamps: List[Instant]): Option[Instant] = stamps.reduceOption((a, b) => if (a.isAfter(b)) a else b)
+
+  /** The newest creation or update inside the milestone as the export dumps it: the milestone, its versions, and its
+    * steps, dates and summaries with their versions.
+    */
+  private def milestoneChangedAt(id: UUID): ConnectionIO[Option[Instant]] =
+    for {
+      milestone <- milestoneRepo.findById(id)
+      versions <- TgPages.readAll(milestoneVersionRepo.findPaginatedByMilestoneId(id, _))
+      steps <- milestoneStepRepo.findAllByMilestoneId(id)
+      stepStamps <- steps.traverse(stepChangedAt)
+      dates <- TgPages.readAll(milestoneDateRepo.findPaginatedByMilestoneId(id, _))
+      dateStamps <- dates.traverse(dateChangedAt)
+      summaries <- TgPages.readAll(milestoneSummaryRepo.findPaginatedByMilestoneId(id, _))
+      summaryStamps <- summaries.traverse(summaryChangedAt)
+    } yield newest(
+      milestone.createdAt :: versions.flatMap(v => List(v.createdAt, v.updatedAt)) ++
+        (stepStamps ++ dateStamps ++ summaryStamps).flatten
+    )
+
+  private def stepChangedAt(step: MilestoneStep): ConnectionIO[Option[Instant]] =
+    TgPages
+      .readAll(milestoneStepVersionRepo.findPaginatedByMilestoneStepId(step.id, _))
+      .map(versions => newest(step.createdAt :: versions.flatMap(v => List(v.createdAt, v.updatedAt))))
+
+  private def dateChangedAt(date: MilestoneDate): ConnectionIO[Option[Instant]] =
+    TgPages
+      .readAll(milestoneDateVersionRepo.findPaginatedByMilestoneDateId(date.id, _))
+      .map(versions => newest(date.createdAt :: versions.flatMap(v => List(v.createdAt, v.updatedAt))))
+
+  private def summaryChangedAt(summary: MilestoneSummary): ConnectionIO[Option[Instant]] =
+    TgPages
+      .readAll(milestoneSummaryVersionRepo.findPaginatedByMilestoneSummaryId(summary.id, _))
+      .map(versions => newest(summary.createdAt :: versions.flatMap(v => List(v.createdAt, v.updatedAt))))
 
   def clearTombstone(projectId: UUID, folder: String, id: UUID): ConnectionIO[Int] =
     deletedEntityRepo.deleteByEntity(projectId, folder, id)
@@ -643,7 +805,52 @@ class DataImportRepo(
       }
   }
 
-  def mergeMilestone(milestoneDump: MilestoneDumpData): ConnectionIO[DataImportEntityResult] =
+  /** A step, date or summary that the project deleted is not brought back by a tree that has not changed it since; one
+    * that comes back clears its tombstone.
+    */
+  def mergeMilestone(
+    milestoneDump: MilestoneDumpData,
+    state: ProjectImportState
+  ): ConnectionIO[DataImportEntityResult] = {
+    val projectId = milestoneDump.milestone.projectId
+
+    def revived[A](folder: String, id: UUID, stamps: List[Instant])(merge: => ConnectionIO[ChildMergeOutcome]) =
+      state.tombstones.get((folder, id)) match {
+        case Some(deletedAt) if !newest(stamps).exists(_.isAfter(deletedAt)) =>
+          ChildMergeOutcome(rootInserted = false, versionsAdded = 0).pure[ConnectionIO]
+        case Some(_) => merge.flatTap(_ => clearTombstone(projectId, folder, id))
+        case None    => merge
+      }
+
+    mergeMilestoneWith(
+      milestoneDump,
+      dateDump =>
+        revived(
+          DeletedEntityType.MilestoneDate,
+          dateDump.milestoneDate.id,
+          dateDump.milestoneDate.createdAt :: dateDump.versions.flatMap(v => List(v.createdAt, v.updatedAt))
+        )(mergeMilestoneDate(dateDump)),
+      summaryDump =>
+        revived(
+          DeletedEntityType.MilestoneSummary,
+          summaryDump.milestoneSummary.id,
+          summaryDump.milestoneSummary.createdAt :: summaryDump.versions.flatMap(v => List(v.createdAt, v.updatedAt))
+        )(mergeMilestoneSummary(summaryDump)),
+      stepDump =>
+        revived(
+          DeletedEntityType.MilestoneStep,
+          stepDump.milestoneStep.id,
+          stepDump.milestoneStep.createdAt :: stepDump.versions.flatMap(v => List(v.createdAt, v.updatedAt))
+        )(mergeMilestoneStep(stepDump))
+    )
+  }
+
+  private def mergeMilestoneWith(
+    milestoneDump: MilestoneDumpData,
+    mergeDate: MilestoneDateDumpData => ConnectionIO[ChildMergeOutcome],
+    mergeSummary: MilestoneSummaryDumpData => ConnectionIO[ChildMergeOutcome],
+    mergeStep: MilestoneStepDumpData => ConnectionIO[ChildMergeOutcome]
+  ): ConnectionIO[DataImportEntityResult] =
     exists(milestoneRepo.findById(milestoneDump.milestone.id)).flatMap { milestoneExists =>
       for {
         _ <- if (milestoneExists) ().pure[ConnectionIO] else milestoneRepo.insertWithId(milestoneDump.milestone).void
@@ -651,9 +858,9 @@ class DataImportRepo(
           v => exists(milestoneVersionRepo.findByVersion(v.version)),
           milestoneVersionRepo.insertWithId
         )
-        dateOutcomes <- milestoneDump.dates.traverse(mergeMilestoneDate)
-        summaryOutcomes <- milestoneDump.summaries.traverse(mergeMilestoneSummary)
-        stepOutcomes <- milestoneDump.steps.traverse(mergeMilestoneStep)
+        dateOutcomes <- milestoneDump.dates.traverse(mergeDate)
+        summaryOutcomes <- milestoneDump.summaries.traverse(mergeSummary)
+        stepOutcomes <- milestoneDump.steps.traverse(mergeStep)
         childOutcomes = dateOutcomes ++ summaryOutcomes ++ stepOutcomes
       } yield DataImportEntityResult.merged(
         DataExportEntityType.Milestone,

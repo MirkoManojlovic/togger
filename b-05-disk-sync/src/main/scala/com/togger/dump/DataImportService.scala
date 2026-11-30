@@ -146,8 +146,15 @@ class DataImportService(
               .transact(transactor)
               .attempt
               .map(_.fold(e => List(failed(DataExportEntityType.Project, projectId, e)), identity))
-            milestones <- mergeAll[MilestoneDumpData](projectId, read, DataExportEntityType.Milestone)(m =>
-              dataImportRepo.mergeMilestone(remap.milestone(m))
+            milestones <- mergeAll[MilestoneDumpData](
+              projectId,
+              read,
+              DataExportEntityType.Milestone,
+              tombstoned(read, state)
+            )(m =>
+              clearingTombstone(projectId, state, DataExportEntityType.Milestone, m.milestone.id)(
+                dataImportRepo.mergeMilestone(remap.milestone(m), state)
+              )
             )
             tasks <- mergeAll[TaskDumpData](projectId, read, DataExportEntityType.Task, tombstoned(read, state))(t =>
               clearingTombstone(projectId, state, DataExportEntityType.Task, t.task.id)(
