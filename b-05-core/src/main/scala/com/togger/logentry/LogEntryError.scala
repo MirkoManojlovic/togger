@@ -24,4 +24,12 @@ object LogEntryError {
   case object LogEntryAlreadyExistsForDay extends LogEntryError {
     override def message: String = "The task already has a log entry for that day"
   }
+
+  case object NoDatesSelected extends LogEntryError {
+    override def message: String = "No days were selected"
+  }
+
+  case class TooManyDates(maxDays: Int) extends LogEntryError {
+    override def message: String = s"More than $maxDays days were selected"
+  }
 }

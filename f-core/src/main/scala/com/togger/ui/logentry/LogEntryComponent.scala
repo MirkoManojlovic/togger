@@ -5,7 +5,9 @@ import cats.effect.unsafe.IORuntime
 import com.raquo.laminar.api.L._
 import com.togger.common.TgClock
 import com.togger.components.button.TgHtmlButton
+import com.togger.dto.CreateLogEntriesBulkReq
 import com.togger.dto.LogEntryDto
+import com.togger.logentry.LogEntryDays
 import com.togger.logentry.LogEntryStatus
 import com.togger.markdown.TgMarkdown
 import com.togger.routes.FrontendPage
@@ -112,6 +114,8 @@ class LogEntryComponent(
   private val formState = Var(logEntryForm)
   private val displayAsEditVar = Var(false)
   private val tgDateFormater = new TgDateFormater
+  // the days a new entry is written for; the date of `formState` is always the earliest of them
+  private val selectedDatesVar = Var(Try(LocalDate.parse(logEntryForm.date)).toOption.toSet)
 
   lazy val saveSubmitter = Observer[LogEntryForm] { form =>
     val dto = LogEntryDto(
@@ -126,10 +130,19 @@ class LogEntryComponent(
       logDate = form.logDate
     )
 
-    spinnerService
-      .runWithSpinner(taskService.saveLogEntry(dto))
-      .toastMessageDto(_ => "Log Entry saved!")(_ => IO(router.route(router.currentPageSignal.now())))
-      .unsafeRunAndForget()
+    val refresh = (_: Any) => IO(router.route(router.currentPageSignal.now()))
+    val dates = selectedDatesVar.now()
+    if (dates.size > 1) {
+      val req = CreateLogEntriesBulkReq(form.taskId, form.text, dto.status, dates.toList.sorted)
+      spinnerService
+        .runWithSpinner(taskService.saveLogEntriesBulk(req))
+        .toastMessageDto(LogEntryMoreDays.resultMessage)(refresh)
+        .unsafeRunAndForget()
+    } else
+      spinnerService
+        .runWithSpinner(taskService.saveLogEntry(dto))
+        .toastMessageDto(_ => "Log Entry saved!")(refresh)
+        .unsafeRunAndForget()
   }
 
   lazy val updateSubmitter = Observer[LogEntryForm] { form =>
@@ -252,7 +265,12 @@ class LogEntryComponent(
       }
     )
 
+  /** Tells for how many days a new entry is written; shown only when creating. */
+  private lazy val datesSummary =
+    div(cls("mb-4 text-sm text-body-subtle"), child.text <-- selectedDatesVar.signal.map(LogEntryMoreDays.note))
+
   private def asDisplayEl(submitter: Observer[LogEntryForm], buttonLabel: String, addShowToggle: Boolean) = {
+    val isCreate = submitter == saveSubmitter
 
     // an entry that isn't saved yet is made by whoever is logged in
     val memberName = Option(formState.now().createdByName)
@@ -324,49 +342,81 @@ class LogEntryComponent(
     def dateBadge: HtmlElement =
       div(
         cls("relative flex"),
-        child <-- formState.signal.map(_.date).distinct.map { dateStr =>
-          val date = Try(LocalDate.parse(dateStr)).getOrElse(tgClock.currentDate())
-          TgBadge(
-            text = tgDateFormater.asAmericanDateWithDayAbrv(date),
-            bordered = true,
-            color = TgBadgeColor.Gray
-          ).element
-            .amend(
-              cls("cursor-pointer"),
-              cls("ring-2 ring-blue-400") <-- activePopupVar.signal.map(_.exists(_.isInstanceOf[ActivePopup.DateOpen])),
-              // stopPropagation keeps this click from reaching CalendarPickerPopup's own outside-click listener,
-              // which mounts (and starts listening) synchronously within this same click when the popup opens
-              onClick.stopPropagation.mapToUnit --> { _ =>
-                val closing = activePopupVar.now().contains(ActivePopup.DateOpen(None))
-                activePopupVar.set(if (closing) None else Some(ActivePopup.DateOpen(None)))
-                // opening hands focus to the popup's own input instead (see CalendarPickerPopup's onMountCallback)
-                if (closing) textEditor.focus()
-              }
-            )
-        },
+        child <-- formState.signal
+          .map(_.date)
+          .distinct
+          .combineWith(selectedDatesVar.signal)
+          .map { case (dateStr, dates) =>
+            val date = Try(LocalDate.parse(dateStr)).getOrElse(tgClock.currentDate())
+            val moreDays = if (isCreate && dates.size > 1) s" +${dates.size - 1}" else ""
+            TgBadge(
+              text = tgDateFormater.asAmericanDateWithDayAbrv(date) + moreDays,
+              bordered = true,
+              color = TgBadgeColor.Gray
+            ).element
+              .amend(
+                cls("cursor-pointer"),
+                cls("ring-2 ring-blue-400") <-- activePopupVar.signal
+                  .map(_.exists(_.isInstanceOf[ActivePopup.DateOpen])),
+                // stopPropagation keeps this click from reaching CalendarPickerPopup's own outside-click listener,
+                // which mounts (and starts listening) synchronously within this same click when the popup opens
+                onClick.stopPropagation.mapToUnit --> { _ =>
+                  val closing = activePopupVar.now().contains(ActivePopup.DateOpen(None))
+                  activePopupVar.set(if (closing) None else Some(ActivePopup.DateOpen(None)))
+                  // opening hands focus to the popup's own input instead (see CalendarPickerPopup's onMountCallback)
+                  if (closing) textEditor.focus()
+                }
+              )
+          },
         child.maybe <-- activePopupVar.signal.map {
           case Some(ActivePopup.DateOpen(consumeOpt)) =>
             val currentDate = Try(LocalDate.parse(formState.now().date)).getOrElse(tgClock.currentDate())
-            Some(
-              CalendarPickerPopup(
-                initialMonth = currentDate,
-                today = tgClock.currentDate(),
-                tgDateFormater = tgDateFormater,
-                selected = Some(currentDate),
-                minDate = Some(taskStartDate),
-                maxDate = taskEndDate,
-                isDisabled = day => !LogEntryCalendarComponent.isWorkDay(day, workDays) || takenDates.contains(day),
-                dayMarkerEmoji = day => takenDates.get(day).map(_.emoji),
-                onPick = day => {
-                  formState.update(_.copy(date = day.toString))
-                  consumeOpt.foreach(consume => consume())
-                },
-                onClose = () => {
-                  activePopupVar.set(None)
-                  textEditor.focus()
-                }
-              ).element
-            )
+            def closePopup(): Unit = {
+              activePopupVar.set(None)
+              textEditor.focus()
+            }
+            if (isCreate)
+              Some(
+                MultiCalendarPickerPopup(
+                  initialMonth = currentDate,
+                  today = tgClock.currentDate(),
+                  tgDateFormater = tgDateFormater,
+                  selected = selectedDatesVar.now(),
+                  minDate = Some(taskStartDate),
+                  maxDate = taskEndDate,
+                  isDisabled = day => !LogEntryCalendarComponent.isWorkDay(day, workDays) || takenDates.contains(day),
+                  dayMarkerEmoji = day => takenDates.get(day).map(_.emoji),
+                  maxSelected = LogEntryDays.MaxDays,
+                  minSelected = 1,
+                  onConfirm = days => {
+                    selectedDatesVar.set(days)
+                    formState.update(_.copy(date = days.min.toString))
+                    consumeOpt.foreach(consume => consume())
+                  },
+                  onClose = () => closePopup()
+                ).element
+              )
+            else
+              Some(
+                CalendarPickerPopup(
+                  initialMonth = currentDate,
+                  today = tgClock.currentDate(),
+                  tgDateFormater = tgDateFormater,
+                  selected = Some(currentDate),
+                  minDate = Some(taskStartDate),
+                  maxDate = taskEndDate,
+                  isDisabled = day => !LogEntryCalendarComponent.isWorkDay(day, workDays) || takenDates.contains(day),
+                  dayMarkerEmoji = day => takenDates.get(day).map(_.emoji),
+                  onPick = day => {
+                    formState.update(_.copy(date = day.toString))
+                    consumeOpt.foreach(consume => consume())
+                  },
+                  onClose = () => {
+                    activePopupVar.set(None)
+                    textEditor.focus()
+                  }
+                ).element
+              )
           case _ => None
         }
       )
@@ -439,6 +489,7 @@ class LogEntryComponent(
               LogEntryBadgeRow(dateBadge, statusBadge, LogEntryMemberBadge(memberName)).amend(cls("mb-2")),
               textEditor.htmlElement.amend(cls("mb-1")),
               p(cls("mt-1 mb-4 text-xs text-body-subtle"), "@ date  $ status"),
+              if (isCreate) datesSummary else emptyNode,
               div(
                 cls("flex justify-end"),
                 button(cls(TgHtmlButton.tailwindSmallButton), buttonLabel)

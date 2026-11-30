@@ -218,6 +218,50 @@ class PreviewTasksDomainTest extends AsyncJsWordSpec {
       }
     }
 
+    "save the same log entry for the picked days and report the skipped ones" in { _ =>
+      val s = new Services
+      val at = Instant.parse("2026-06-15T11:00:00Z")
+      val taken = monday.plusDays(2)
+      def bulk(taskId: UUID, dates: List[LocalDate]) =
+        CreateLogEntriesBulkReq(taskId, "same", LogEntryStatus.InProgress, dates)
+      for {
+        created <- s.env.run(s.tasks.createTask(s.newTask("Bulk")))
+        taskId = created.toOption.get.task.id
+        _ <- s.env.run(
+          s.tasks.saveLogEntry(
+            LogEntryDto(
+              UUID.randomUUID(),
+              taskId,
+              DemoIdentity.AccountId,
+              at,
+              UUID.randomUUID(),
+              "existing",
+              LogEntryStatus.Blocked,
+              at,
+              taken
+            )
+          )
+        )
+        picked = List(monday.plusDays(4), monday, taken, monday.plusDays(1), monday.plusDays(4))
+        result <- s.env.run(s.tasks.saveLogEntriesBulk(bulk(taskId, picked)))
+        stored <- s.env.run(s.tasks.findLogEntriesByTaskId(taskId, firstPage))
+        none <- s.env.run(s.tasks.saveLogEntriesBulk(bulk(taskId, Nil)))
+        unknown <- s.env.run(s.tasks.saveLogEntriesBulk(bulk(UUID.randomUUID(), List(monday))))
+      } yield {
+        val resp = result.toOption.get
+        resp.created.map(_.logDate) shouldBe List(1, 4).map(monday.plusDays(_))
+        resp.created.map(_.text).distinct shouldBe List("same")
+        resp.created.map(_.createdByName).distinct shouldBe List("Alex Morgan")
+        resp.skipped.map(s => (s.date, s.reason)) shouldBe List(
+          (monday, SkipReason.OutsideTaskRange),
+          (taken, SkipReason.AlreadyHasEntry)
+        )
+        stored.map(_.totalNumberOfItems) shouldBe Right(3L)
+        isBadRequest(none) shouldBe true
+        unknown.isLeft shouldBe true
+      }
+    }
+
     "save a log entry once per day and edit its history" in { _ =>
       val s = new Services
       val taskId = DemoSeedIds.id(DemoSeedIds.Task, 13)

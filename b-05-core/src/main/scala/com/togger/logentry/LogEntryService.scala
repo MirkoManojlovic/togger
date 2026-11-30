@@ -5,6 +5,7 @@ import cats.implicits._
 import com.togger.common.DbPageRequest
 import com.togger.common.PaginatedResponse
 import com.togger.common.TgClock
+import com.togger.common.TgError
 import com.togger.deletedentity.DeletedEntity
 import com.togger.deletedentity.DeletedEntityRepo
 import com.togger.deletedentity.DeletedEntityType
@@ -14,8 +15,11 @@ import com.togger.logentry.LogEntryError.CannotEditLatestVersion
 import com.togger.logentry.LogEntryError.LogEntryAlreadyExistsForDay
 import com.togger.logentry.LogEntryError.LogEntryError
 import com.togger.logentry.LogEntryError.LogEntryNotFound
+import com.togger.logentry.LogEntryError.NoDatesSelected
+import com.togger.logentry.LogEntryError.TooManyDates
 import com.togger.logentry.LogEntryError.VersionNotFound
 import com.togger.logging.TgLogging
+import com.togger.task.TaskError.TaskNotFound
 import com.togger.task.TaskRepo
 import com.togger.util.SplunkMacro.sp
 import doobie.ConnectionIO
@@ -23,6 +27,7 @@ import doobie.Transactor
 import doobie.implicits._
 import doobie.util.invariant.UnexpectedEnd
 
+import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
@@ -60,6 +65,42 @@ class LogEntryService(
           IO.pure(Left(LogEntryAlreadyExistsForDay))
         } else createLogEntry(logEntry, firstVersion).map(Right(_))
       }
+
+  /** The same log entry on each picked day in one transaction (all or nothing). Days outside the task or that already
+    * have an entry are skipped and reported, never overwritten.
+    */
+  def createLogEntriesBulk(
+    taskId: UUID,
+    dates: List[LocalDate],
+    text: String,
+    status: LogEntryStatus,
+    createdBy: UUID,
+    now: Instant,
+    taskDatesOf: UUID => ConnectionIO[TaskDates]
+  ): IO[Either[TgError, BulkLogEntriesResult]] = {
+    val days = dates.distinct.sorted
+    if (days.isEmpty) IO.pure(Left(NoDatesSelected))
+    else if (days.size > LogEntryDays.MaxDays) IO.pure(Left(TooManyDates(LogEntryDays.MaxDays)))
+    else {
+      logger.info(s"Creating log entries of ${sp(taskId)} on ${sp(days.size)} days")
+      (for {
+        _ <- taskRepo.findById(taskId)
+        taskDates <- taskDatesOf(taskId)
+        taken <- logEntryRepo.findLogDatesByTaskIdBetween(taskId, days.head, days.last)
+        plan = LogEntryDays.plan(days, taskDates.start, taskDates.end.getOrElse(LocalDate.MAX), taken)
+        created <- plan.toCreate.traverse { day =>
+          val entry = LogEntry(UUID.randomUUID(), taskId, createdBy, now, day)
+          val version = LogEntryVersion(UUID.randomUUID(), entry.id, text, status, createdBy, now, now)
+          for {
+            savedEntry <- logEntryRepo.insert(entry)
+            savedVersion <- logEntryVersionRepo.insert(version.copy(logEntryId = savedEntry.id))
+          } yield LogEntryWithOneVersion(savedEntry, savedVersion)
+        }
+      } yield (BulkLogEntriesResult(created, plan.skipped): BulkLogEntriesResult).asRight[TgError])
+        .transact(transactor)
+        .recoverWith { case UnexpectedEnd => IO.pure(Left(TaskNotFound)) }
+    }
+  }
 
   /** Saves a new version and moves the entry to `logDate` in one transaction. A date change is rejected when the task
     * already has another log entry for that day.

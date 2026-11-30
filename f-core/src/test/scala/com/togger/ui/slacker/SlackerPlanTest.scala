@@ -64,5 +64,40 @@ class SlackerPlanTest extends AsyncJsWordSpec {
       val entries = Map(SlackerEntryKey(longer.taskId, days.last) -> TeamDailyEntryDraft(LogEntryStatus.Paused, "x"))
       SlackerPlan.defaultEntry(longer, Set.empty, days(1), entries).status shouldBe LogEntryStatus.Paused
     }
+
+    "offer the days without a draft, except the current one, in the walking order" in { _ =>
+      val entries = Map(SlackerEntryKey(longer.taskId, days(1)) -> TeamDailyEntryDraft(LogEntryStatus.Paused, "x"))
+      SlackerPlan.selectableDays(longer, Set.empty, entries, days.last) shouldBe List(days.head)
+      SlackerPlan.selectableDays(longer, Set.empty, Map.empty, days.last) shouldBe List(days(1), days.head)
+      SlackerPlan.selectableDays(longer, Set(longer.taskId), Map.empty, days.head) shouldBe List(days(1), days.last)
+    }
+
+    "copy the draft of a day onto the picked days" in { _ =>
+      val source = TeamDailyEntryDraft(LogEntryStatus.Blocked, "waiting for access")
+      val from = SlackerEntryKey(longer.taskId, days.last)
+      val copied = SlackerPlan.applyTo(Map(from -> source), longer, from, days.toSet)
+      copied shouldBe Map(
+        from -> source,
+        SlackerEntryKey(longer.taskId, days.head) -> source,
+        SlackerEntryKey(longer.taskId, days(1)) -> source
+      )
+    }
+
+    "never overwrite a day that has a draft, nor copy to a day that is not missing" in { _ =>
+      val source = TeamDailyEntryDraft(LogEntryStatus.Blocked, "new")
+      val mine = TeamDailyEntryDraft(LogEntryStatus.Completed, "mine")
+      val from = SlackerEntryKey(longer.taskId, days.last)
+      val taken = SlackerEntryKey(longer.taskId, days.head)
+      val entries = Map(from -> source, taken -> mine)
+      val result = SlackerPlan.applyTo(entries, longer, from, Set(days.head, days(1), monday.plusDays(5)))
+      result(taken) shouldBe mine
+      result(SlackerEntryKey(longer.taskId, days(1))) shouldBe source
+      result.contains(SlackerEntryKey(longer.taskId, monday.plusDays(5))) shouldBe false
+    }
+
+    "copy nothing when the day has no draft" in { _ =>
+      val from = SlackerEntryKey(longer.taskId, days.last)
+      SlackerPlan.applyTo(Map.empty, longer, from, days.toSet) shouldBe Map.empty
+    }
   }
 }

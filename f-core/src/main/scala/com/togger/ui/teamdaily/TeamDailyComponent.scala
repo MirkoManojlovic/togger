@@ -15,6 +15,10 @@ import com.togger.dto.organization.OrganizationProjectResp
 import com.togger.logentry.LogEntryStatus
 import com.togger.markdown.TgMarkdown
 import com.togger.ui.auth.AccountService
+import com.togger.ui.components.DayChip
+import com.togger.ui.components.DaySelectionChips
+import com.togger.ui.components.DaySelectionPanel
+import com.togger.ui.components.DaySelectionState
 import com.togger.ui.components.DropdownMeta
 import com.togger.ui.components.LogEntryCalendarComponent
 import com.togger.ui.components.LogEntryStatusBadgeColor.LogEntryStatusBadgeColorOps
@@ -81,10 +85,13 @@ case class TeamDailyState(
       entries.map { case (key, draft) => TeamDailyEntryRecord(key, draft) }.toSeq
     )
 
+  /** The filled in days of the chosen tasks: today and the other days a draft was copied to. */
   def toSave: Seq[(TeamDailyEntryKey, TeamDailyEntryDraft)] =
     plan
       .flatMap(member =>
-        member.tasks.flatMap(task => task.missingDays.map(TeamDailyEntryKey(member.member.id, task.taskId, _)))
+        member.tasks.flatMap(task =>
+          TeamDailyPlan.daysOf(member.member.id, task, entries).map(TeamDailyEntryKey(member.member.id, task.taskId, _))
+        )
       )
       .flatMap(key => entries.get(key).map(key -> _))
 }
@@ -248,7 +255,7 @@ class TeamDailyComponent(
 
   private def defaultEntry(key: TeamDailyEntryKey): TeamDailyEntryDraft = {
     val task = state.now().plan.flatMap(_.tasks).find(_.taskId == key.taskId)
-    task.flatMap(_.todayEntry) match {
+    todayEntryOf(key) match {
       case Some(existing) => TeamDailyEntryDraft(existing.status, existing.text)
       case None => TeamDailyEntryDraft(task.fold[LogEntryStatus](LogEntryStatus.InProgress)(_.previousStatus), "")
     }
@@ -264,8 +271,12 @@ class TeamDailyComponent(
 
   // ---- submit
 
+  /** The saved entry of today that a draft of this key changes; a draft of any other day is a new entry. */
+  private def todayEntryOf(key: TeamDailyEntryKey): Option[LogEntryDto] =
+    state.now().plan.flatMap(_.tasks).find(_.taskId == key.taskId).flatMap(_.todayEntry).filter(_.logDate == key.date)
+
   private def logEntryOf(key: TeamDailyEntryKey, draft: TeamDailyEntryDraft): LogEntryDto = {
-    val existing = state.now().plan.flatMap(_.tasks).find(_.taskId == key.taskId).flatMap(_.todayEntry)
+    val existing = todayEntryOf(key)
     existing.fold(newLogEntryOf(key, draft))(entry =>
       entry.copy(
         latestVersion = UUID.randomUUID(),
@@ -300,8 +311,7 @@ class TeamDailyComponent(
         .runWithSpinner(
           toSave.toList.traverse { case (key, draft) =>
             val dto = logEntryOf(key, draft)
-            val isUpdate =
-              state.now().plan.flatMap(_.tasks).exists(t => t.taskId == key.taskId && t.todayEntry.nonEmpty)
+            val isUpdate = todayEntryOf(key).nonEmpty
             (if (isUpdate) taskService.updateLogEntry(dto).map(_.isRight)
              else taskService.saveLogEntry(dto).map(_.isRight))
               .map(ok => key -> ok)
@@ -691,20 +701,70 @@ class TeamDailyComponent(
           case Some(day) => dayView(day, dayEntries(day))
         }
       ),
-      // the recent days of the task at a glance, small enough to sit beside the text
-      task.map(t =>
-        new LogEntryCalendarComponent(
-          t.logEntries,
-          tgDateFormater,
-          projectWorkDays,
-          selectedDay,
-          startDate = Some(t.startDate),
-          dueDate = Some(t.dueDate)
-        ).tinyElement
-          .amend(cls("order-first shrink-0 self-center"))
-      )
+      // the recent days of the task at a glance, small enough to sit beside the text, and the way to copy today's
+      // draft onto the days to come
+      task.map(t => {
+        val today = tgClock.currentDate()
+        val daySelection = DaySelectionState(selectable = () => selectableDaysOf(key, t).toSet)
+        div(
+          cls("order-first flex shrink-0 flex-col gap-2 self-center"),
+          new LogEntryCalendarComponent(
+            t.logEntries,
+            tgDateFormater,
+            projectWorkDays,
+            selectedDay,
+            startDate = Some(t.startDate),
+            dueDate = Some(t.dueDate),
+            markedDay = Some(today),
+            extraDays = TeamDailyPlan.upcomingDays(t, today, projectWorkDays),
+            pendingStatuses = state.signal.map(pendingStatusesOf(key, t)).distinct,
+            daySelection = Some(daySelection)
+          ).tinyElement
+            .amend(cls("rounded-base ring-1 ring-brand-subtle") <-- daySelection.modeVar.signal),
+          daySelectionPanel(key, t, daySelection)
+        )
+      })
     )
   }
+
+  /** The days a draft can be copied to: the upcoming work days of the task that have no draft yet. */
+  private def selectableDaysOf(key: TeamDailyEntryKey, task: TeamDailyTaskPlan): List[LocalDate] =
+    TeamDailyPlan.selectableDays(key.memberId, task, tgClock.currentDate(), projectWorkDays, state.now().entries)
+
+  /** The status of each day of the task that has a draft, to show on the calendar as not saved yet. */
+  private def pendingStatusesOf(key: TeamDailyEntryKey, task: TeamDailyTaskPlan)(
+    current: TeamDailyState
+  ): Map[LocalDate, LogEntryStatus] =
+    current.entries.collect {
+      case (TeamDailyEntryKey(key.memberId, task.taskId, date), draft) if date != key.date => date -> draft.status
+    }
+
+  private def daySelectionPanel(
+    key: TeamDailyEntryKey,
+    task: TeamDailyTaskPlan,
+    selection: DaySelectionState
+  ): HtmlElement =
+    new DaySelectionPanel(
+      selection,
+      chips = state.signal.map { _ =>
+        val days = selectableDaysOf(key, task)
+        DaySelectionChips.of(
+          key.date,
+          days,
+          List(DayChip("Until the due date", days.filterNot(_.isAfter(task.dueDate))))
+        )
+      },
+      canApply = state.signal.map(_.entries.contains(key)).distinct,
+      applyHint = "Fill in today first: its status and text are what gets copied.",
+      onApply = days => {
+        val before = state.now().entries.size
+        val allowed = selectableDaysOf(key, task).toSet
+        state.update(current => current.copy(entries = TeamDailyPlan.applyTo(current.entries, key, days, allowed)))
+        val copied = state.now().entries.size - before
+        selection.turnOff()
+        toast.success(if (copied == 1) "Copied to 1 day" else s"Copied to $copied days")
+      }
+    ).element
 
   private def statusTab(text: String, active: Signal[Boolean], onSelect: () => Unit): HtmlElement =
     button(
@@ -773,7 +833,7 @@ class TeamDailyComponent(
               div(
                 cls("mt-2 rounded-base border border-default-medium p-3 shadow-md"),
                 taskHeader(task, headingCls = "text-sm font-medium text-heading"),
-                task.missingDays.map { date =>
+                TeamDailyPlan.daysOf(member.member.id, task, s.entries).map { date =>
                   val key = TeamDailyEntryKey(member.member.id, task.taskId, date)
                   div(
                     cls(

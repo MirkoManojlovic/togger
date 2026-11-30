@@ -9,6 +9,7 @@ import com.togger.common.TgIds
 import com.togger.common.TgJsonSuccess.TgEmptyBody
 import com.togger.common.TgResponseTypes.TgRespIO
 import com.togger.dto._
+import com.togger.logentry.LogEntryDays
 import com.togger.preview._
 import com.togger.task.BulkTaskValidation
 import com.togger.task.DefaultTaskStatus
@@ -16,6 +17,7 @@ import com.togger.task.LinkValidation
 
 import java.time.DayOfWeek
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 
 class TaskFeServicePreview(
@@ -235,6 +237,45 @@ class TaskFeServicePreview(
         )
         val version = data.logEntryVersions.upsert(newLogEntryVersion(entry.id, dto))
         PreviewResponses.ok(logEntryDto(entry, version))
+      }
+    }
+
+  override def saveLogEntriesBulk(req: CreateLogEntriesBulkReq): TgRespIO[CreateLogEntriesBulkResp] =
+    secured { accountId =>
+      val bounds = for {
+        task <- data.tasks.find(req.taskId)
+        version <- data.latestTaskVersion(task.id)
+      } yield (task, version)
+      bounds match {
+        case None => PreviewResponses.notFound[CreateLogEntriesBulkResp]
+        case Some(_) if req.dates.isEmpty =>
+          PreviewResponses.badRequest[CreateLogEntriesBulkResp]("No days were selected")
+        case Some(_) if req.dates.distinct.size > LogEntryDays.MaxDays =>
+          PreviewResponses.badRequest[CreateLogEntriesBulkResp](s"More than ${LogEntryDays.MaxDays} days were selected")
+        case Some((task, version)) =>
+          val plan = LogEntryDays.plan(
+            req.dates,
+            version.startDate,
+            version.endDate.getOrElse(LocalDate.MAX),
+            data.logEntriesOf(task.id).map(_.logDate).toSet
+          )
+          val created = plan.toCreate.map { day =>
+            val dto = LogEntryDto(
+              UUID.randomUUID(),
+              task.id,
+              accountId,
+              ctx.clock.currentInstant,
+              UUID.randomUUID(),
+              req.text,
+              req.status,
+              ctx.clock.currentInstant,
+              day
+            )
+            val entry =
+              data.logEntries.upsert(PreviewLogEntry(dto.id, task.id, accountId, ctx.clock.currentInstant, day))
+            logEntryDto(entry, data.logEntryVersions.upsert(newLogEntryVersion(entry.id, dto)))
+          }
+          PreviewResponses.ok(CreateLogEntriesBulkResp(created, plan.skipped))
       }
     }
 

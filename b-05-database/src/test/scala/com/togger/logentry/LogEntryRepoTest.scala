@@ -208,6 +208,29 @@ class LogEntryRepoTest extends BusinessTgDbSpec with TgAccount with TgProject wi
       res.transact(transactor)
     }
 
+    "find the log dates of a task within an inclusive range" in { transactor =>
+      val res = for {
+        savedAccount <- createAccount
+        orgAndProject <- createOrgAndProject
+        savedTask <- taskRepo.insert(task.copy(projectId = orgAndProject._2.id, createdBy = savedAccount.id))
+        day = logEntry.logDate
+        _ <- List(day.minusDays(1), day, day.plusDays(2), day.plusDays(5)).traverse(d =>
+          logEntryRepo.insert(
+            logEntry.copy(id = UUID.randomUUID(), taskId = savedTask.id, createdBy = savedAccount.id, logDate = d)
+          )
+        )
+        found <- logEntryRepo.findLogDatesByTaskIdBetween(savedTask.id, day, day.plusDays(2))
+        none <- logEntryRepo.findLogDatesByTaskIdBetween(UUID.randomUUID(), day, day.plusDays(2))
+      } yield {
+        val cp = new Checkpoint
+        cp(found shouldBe Set(day, day.plusDays(2)))
+        cp.reportAll()
+        none shouldBe Set.empty
+      }
+
+      res.transact(transactor)
+    }
+
     "refuse a second entry of the task on the same log date" in { transactor =>
       val res = for {
         savedAccount <- createAccount

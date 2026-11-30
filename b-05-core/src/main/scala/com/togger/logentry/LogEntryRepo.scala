@@ -21,6 +21,9 @@ trait LogEntryRepo {
   /** Whether the task has a log entry for `logDate`. */
   def existsByTaskIdAndLogDate(taskId: UUID, logDate: LocalDate): ConnectionIO[Boolean]
 
+  /** The log dates the task already has an entry for within `[from, to]` (both inclusive). */
+  def findLogDatesByTaskIdBetween(taskId: UUID, from: LocalDate, to: LocalDate): ConnectionIO[Set[LocalDate]]
+
   /** Whether the task has a log entry for `logDate` other than `excludedId`: the check for moving an entry. */
   def existsByTaskIdAndLogDateExcluding(taskId: UUID, logDate: LocalDate, excludedId: UUID): ConnectionIO[Boolean]
 

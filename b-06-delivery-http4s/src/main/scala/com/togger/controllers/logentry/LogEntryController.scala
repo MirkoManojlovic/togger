@@ -8,12 +8,15 @@ import com.togger.common.TgJsonSuccess
 import com.togger.controllers.common.PageRequestValidation
 import com.togger.controllers.logentry.LogEntryDtoMapper.toDto
 import com.togger.controllers.logentry.LogEntryDtoMapper.toVersionDto
+import com.togger.dto.CreateLogEntriesBulkResp
 import com.togger.dto.LogEntryDto
 import com.togger.dto.LogEntryVersionDto
 import com.togger.logentry.LogEntry
 import com.togger.logentry.LogEntryEndpoints
 import com.togger.logentry.LogEntryService
 import com.togger.logentry.LogEntryVersion
+import com.togger.logentry.TaskDates
+import com.togger.task.TaskVersionRepo
 
 import java.util.UUID
 
@@ -21,7 +24,8 @@ class LogEntryController(
   logEntryEndpoints: LogEntryEndpoints,
   logEntryService: LogEntryService,
   accountNameLookup: AccountNameLookup,
-  tgClock: TgClock
+  tgClock: TgClock,
+  taskVersionRepo: TaskVersionRepo
 ) {
 
   // The client sends only the day (logDate); when the entry and its versions were written is the server's time.
@@ -52,6 +56,29 @@ class LogEntryController(
             .namesByIds(Set(result.logEntry.createdBy))
             .map(names => TgJsonSuccess.justBodyRight(toDto(result.logEntry, result.version, names)))
         case Left(error) => IO.pure(error.toBadRequestLeft[LogEntryDto])
+      }
+  }
+
+  val saveBulk = logEntryEndpoints.saveBulkEndpoint.serverLogic { auth => req =>
+    logEntryService
+      .createLogEntriesBulk(
+        taskId = req.taskId,
+        dates = req.dates,
+        text = req.text,
+        status = req.status,
+        createdBy = auth.body.get.id,
+        now = tgClock.currentInstant,
+        taskDatesOf = taskId => taskVersionRepo.findLatestByTaskId(taskId).map(v => TaskDates(v.startDate, v.endDate))
+      )
+      .flatMap {
+        case Right(result) =>
+          accountNameLookup
+            .namesByIds(result.created.map(_.logEntry.createdBy).toSet)
+            .map { names =>
+              val created = result.created.map(r => toDto(r.logEntry, r.version, names))
+              TgJsonSuccess.justBodyRight(CreateLogEntriesBulkResp(created, result.skipped))
+            }
+        case Left(error) => IO.pure(error.toBadRequestLeft[CreateLogEntriesBulkResp])
       }
   }
 

@@ -86,6 +86,34 @@ object SlackerPlan {
       daysOf(task, pastFirst).map(SlackerPosition.Fill(task.taskId, _))
     ) :+ SlackerPosition.Review
 
+  /** The days a draft can be copied to from `current`: the days of the task still to log that have no draft, in the
+    * order they are walked.
+    */
+  def selectableDays(
+    task: TeamDailyTaskPlan,
+    pastFirst: Set[UUID],
+    entries: Map[SlackerEntryKey, TeamDailyEntryDraft],
+    current: LocalDate
+  ): List[LocalDate] =
+    daysOf(task, pastFirst).filter(day => day != current && !entries.contains(SlackerEntryKey(task.taskId, day))).toList
+
+  /** Copies the draft of `from` onto each of `days` that is a day of the task still to log and has no draft yet: what
+    * was filled in is never overwritten. Without a draft at `from` nothing is copied.
+    */
+  def applyTo(
+    entries: Map[SlackerEntryKey, TeamDailyEntryDraft],
+    task: TeamDailyTaskPlan,
+    from: SlackerEntryKey,
+    days: Set[LocalDate]
+  ): Map[SlackerEntryKey, TeamDailyEntryDraft] =
+    entries.get(from).fold(entries) { source =>
+      days
+        .filter(day => day != from.date && task.missingDays.contains(day))
+        .map(SlackerEntryKey(task.taskId, _))
+        .filterNot(entries.contains)
+        .foldLeft(entries)((copied, key) => copied.updated(key, source))
+    }
+
   /** A day starts as the day walked just before it, or as the last status of the task for the first one. */
   def defaultEntry(
     task: TeamDailyTaskPlan,

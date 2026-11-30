@@ -2,6 +2,7 @@ package com.togger.dto
 
 import com.togger.logentry.LogEntryStatus
 import com.togger.task.TaskPriority
+import enumeratum._
 
 import java.time.Instant
 import java.time.LocalDate
@@ -153,6 +154,27 @@ case class LogEntryDto(
   logDate: LocalDate,
   createdByName: String = ""
 )
+
+/** The same log entry for each of the picked `dates`, created together. */
+case class CreateLogEntriesBulkReq(
+  taskId: UUID,
+  text: String,
+  status: LogEntryStatus,
+  dates: List[LocalDate]
+)
+
+sealed trait SkipReason extends EnumEntry
+
+object SkipReason extends Enum[SkipReason] {
+  override def values: IndexedSeq[SkipReason] = findValues
+
+  case object AlreadyHasEntry extends SkipReason
+  case object OutsideTaskRange extends SkipReason
+}
+
+case class SkippedLogDay(date: LocalDate, reason: SkipReason)
+
+case class CreateLogEntriesBulkResp(created: List[LogEntryDto], skipped: List[SkippedLogDay])
 
 case class LogEntryVersionDto(
   version: UUID,
