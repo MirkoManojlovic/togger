@@ -276,15 +276,17 @@ is editable: `LogEntryService.updateLogEntry` moves the entry and saves the new 
 (`LogEntryDumpData`); on import the tree's `logDate` wins for an existing entry only when the tree changed the entry
 after the project did, and not when the task already has another entry on that day (reported in the result).
 
-**Bulk log entries:** `POST /log-entry/bulk` (`CreateLogEntriesBulkReq`: task, text, status, `from`, `to`,
-`skipNonWorkingDays`) writes the same entry for every day of the range in one transaction
-(`LogEntryService.createLogEntriesBulk`; at most `LogEntryDays.MaxRangeDays` = 366 days, errors `InvalidDateRange` /
-`DateRangeTooLong`). `LogEntryDays.plan` (`c-01-common`, shared by the backend and the preview twin) decides per day:
-a skipped day is never an error and carries one `SkipReason` (`NonWorkingDay` first, then `OutsideTaskRange` = before
+**Bulk log entries:** `POST /log-entry/bulk` (`CreateLogEntriesBulkReq`: task, text, status, `dates`) writes the same
+entry on each picked day in one transaction (`LogEntryService.createLogEntriesBulk`; at most `LogEntryDays.MaxDays` = 366
+days, errors `NoDatesSelected` / `TooManyDates`). `LogEntryDays.plan` (`c-01-common`, shared by the backend and the
+preview twin) decides per day: a skipped day is never an error and carries one `SkipReason` (`OutsideTaskRange` = before
 the task start or after its end date, then `AlreadyHasEntry`), reported in `CreateLogEntriesBulkResp.skipped`; existing
-entries are never overwritten. The work days and task dates come from the controller (`BulkPlanning`), so
-`LogEntryService` keeps its constructor. The "Repeat until" control exists only on the create form
-(`LogEntryComponent.repeatControl`, texts in `LogEntryRepeat`).
+entries are never overwritten. The task dates come from the controller (`TaskDates`), so `LogEntryService` keeps its
+constructor. On the create form the date badge (and the `@` trigger) opens `MultiCalendarPickerPopup`
+(`ui/components`) instead of the single date picker: several days are toggled, work days, taken days and days outside the
+task are disabled as before, and the badge shows "+N" for the extra days. `LogEntryComponent.datesSummary` is a note
+("This log entry will be added to N days"); more than one day saves through the bulk endpoint, `selectedDatesVar` holds
+the days and the form date is the earliest. Editing an entry keeps the single picker. Texts live in `LogEntryMoreDays`.
 
 **Task labels in the export/import:** a task file carries `labelsAssignedAt` (newest assignment time; a task update
 rewrites all assignments at once) and the import replaces the labels of a task by the set of the newer side, so a swapped
