@@ -5,8 +5,8 @@ import cats.implicits._
 import com.togger.TestLoggingJvm
 import com.togger.common.TgClockImpl
 import com.togger.common.TimeHelpers
-import com.togger.deletedentity.DeletedEntityRepo
 import com.togger.db.MockedTransactor
+import com.togger.deletedentity.DeletedEntityRepo
 import com.togger.milestone.MilestoneStepError.DefaultStepCannotBeDeleted
 import com.togger.milestone.MilestoneStepError.DefaultStepCannotBeEdited
 import com.togger.milestone.MilestoneStepError.DefaultStepNameReserved
