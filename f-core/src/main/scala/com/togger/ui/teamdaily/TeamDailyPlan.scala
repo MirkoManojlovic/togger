@@ -7,6 +7,7 @@ import com.togger.dto.SearchAccountDto
 import com.togger.logentry.LogEntryStatus
 import com.togger.task.TaskPriority
 
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.util.UUID
 
@@ -87,6 +88,68 @@ object TeamDailyPlan {
       description = task.description
     )
   }
+
+  /** How many work days ahead a draft can be copied to. */
+  val MaxUpcomingDays: Int = 30
+
+  /** The work days after `today` a draft can be copied to: up to the end date of the task (open-ended without one),
+    * without a saved entry, the nearest `MaxUpcomingDays` of them.
+    */
+  def upcomingDays(task: TeamDailyTaskPlan, today: LocalDate, workDays: Set[DayOfWeek]): List[LocalDate] = {
+    val logged = task.logEntries.map(_.logDate).toSet
+    val limit = today.plusDays(MaxUpcomingDays.toLong * 7)
+    if (workDays.isEmpty) Nil
+    else
+      Iterator
+        .iterate(today.plusDays(1))(_.plusDays(1))
+        .takeWhile(day => !day.isAfter(limit) && !task.endDate.exists(day.isAfter))
+        .filter(day => workDays.contains(day.getDayOfWeek) && !logged.contains(day))
+        .take(MaxUpcomingDays)
+        .toList
+  }
+
+  /** The upcoming days that have no draft yet, for `memberId`: the days a draft can be copied to. */
+  def selectableDays(
+    memberId: UUID,
+    task: TeamDailyTaskPlan,
+    today: LocalDate,
+    workDays: Set[DayOfWeek],
+    entries: Map[TeamDailyEntryKey, TeamDailyEntryDraft]
+  ): List[LocalDate] =
+    upcomingDays(task, today, workDays).filterNot(day =>
+      entries.contains(TeamDailyEntryKey(memberId, task.taskId, day))
+    )
+
+  /** Copies the draft of `from` onto each of `days` that is `allowed` and has no draft yet: what was filled in is never
+    * overwritten. Without a draft at `from` nothing is copied.
+    */
+  def applyTo(
+    entries: Map[TeamDailyEntryKey, TeamDailyEntryDraft],
+    from: TeamDailyEntryKey,
+    days: Set[LocalDate],
+    allowed: Set[LocalDate]
+  ): Map[TeamDailyEntryKey, TeamDailyEntryDraft] =
+    entries.get(from).fold(entries) { source =>
+      days
+        .filter(day => day != from.date && allowed.contains(day))
+        .map(day => from.copy(date = day))
+        .filterNot(entries.contains)
+        .foldLeft(entries)((copied, key) => copied.updated(key, source))
+    }
+
+  /** The days of a task to review and save: the days it is asked about and the other days that were given a draft,
+    * oldest first.
+    */
+  def daysOf(
+    memberId: UUID,
+    task: TeamDailyTaskPlan,
+    entries: Map[TeamDailyEntryKey, TeamDailyEntryDraft]
+  ): List[LocalDate] =
+    (task.missingDays ++ entries.keys
+      .filter(k => k.memberId == memberId && k.taskId == task.taskId)
+      .map(_.date)).distinct
+      .sortBy(_.toEpochDay)
+      .toList
 
   def taskIds(candidates: Seq[TeamDailyMemberPlan]): Set[UUID] =
     candidates.flatMap(_.tasks.map(_.taskId)).toSet
