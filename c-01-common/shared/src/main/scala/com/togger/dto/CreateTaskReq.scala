@@ -155,14 +155,12 @@ case class LogEntryDto(
   createdByName: String = ""
 )
 
-/** The same log entry for every day from `from` to `to` (both inclusive), created together. */
+/** The same log entry for each of the picked `dates`, created together. */
 case class CreateLogEntriesBulkReq(
   taskId: UUID,
   text: String,
   status: LogEntryStatus,
-  from: LocalDate,
-  to: LocalDate,
-  skipNonWorkingDays: Boolean
+  dates: List[LocalDate]
 )
 
 sealed trait SkipReason extends EnumEntry
@@ -171,7 +169,6 @@ object SkipReason extends Enum[SkipReason] {
   override def values: IndexedSeq[SkipReason] = findValues
 
   case object AlreadyHasEntry extends SkipReason
-  case object NonWorkingDay extends SkipReason
   case object OutsideTaskRange extends SkipReason
 }
 

@@ -75,12 +75,4 @@ object WorkDayCalendar {
       .iterate(start)(_.plusDays(1))
       .takeWhile(!_.isAfter(end))
       .count(day => workDays.contains(day.getDayOfWeek))
-
-  /** The work days from `start` to `end`, counting both ends, oldest first. Empty when `end` is before `start`. */
-  def workDaysBetween(start: LocalDate, end: LocalDate, workDays: Set[DayOfWeek]): List[LocalDate] =
-    Iterator
-      .iterate(start)(_.plusDays(1))
-      .takeWhile(!_.isAfter(end))
-      .filter(day => workDays.contains(day.getDayOfWeek))
-      .toList
 }

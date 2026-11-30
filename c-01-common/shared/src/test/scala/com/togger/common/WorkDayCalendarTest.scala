@@ -148,29 +148,4 @@ class WorkDayCalendarTest extends AnyWordSpec with Matchers {
       WorkDayCalendar.splitStages(monday, monday.minusDays(1), List(2), monFri) shouldBe Nil
     }
   }
-
-  "WorkDayCalendar.workDaysBetween" should {
-    "return a single day when start equals end on a work day" in {
-      WorkDayCalendar.workDaysBetween(monday, monday, monFri) shouldBe List(monday)
-    }
-
-    "return nothing for a range with only a weekend" in {
-      val saturday = monday.plusDays(5)
-      WorkDayCalendar.workDaysBetween(saturday, saturday.plusDays(1), monFri) shouldBe Nil
-    }
-
-    "skip weekends across weeks and count both ends" in {
-      val result = WorkDayCalendar.workDaysBetween(monday, monday.plusDays(8), monFri)
-      result shouldBe (0 to 4).map(monday.plusDays(_)).toList ++ List(monday.plusDays(7), monday.plusDays(8))
-    }
-
-    "respect custom work days" in {
-      WorkDayCalendar.workDaysBetween(monday, monday.plusDays(6), Set(DayOfWeek.SATURDAY)) shouldBe
-        List(monday.plusDays(5))
-    }
-
-    "be empty when end is before start" in {
-      WorkDayCalendar.workDaysBetween(monday, monday.minusDays(1), monFri) shouldBe Nil
-    }
-  }
 }
