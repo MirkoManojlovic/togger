@@ -2,6 +2,9 @@ package com.togger.ui.backendstatus
 
 import com.raquo.laminar.api.L._
 import com.raquo.laminar.nodes.ReactiveHtmlElement
+import com.togger.routes.FrontendPage
+import com.togger.routes.Pages.LoginPage
+import com.togger.routes.TgRouter
 import com.togger.ui.auth.TgCard
 import com.togger.ui.components.TgTab
 import com.togger.ui.components.TgTabs
@@ -10,7 +13,13 @@ import com.togger.ui.modal.PlainModalVariant
 import com.togger.ui.modal.PlainTextModalMessage
 
 /** Public page: it must work without a session and while the backend is down. */
-class BackendStatusComponent(store: BackendStatusStore, modalFactory: ModalFactory, logs: BackendLogsComponent) {
+class BackendStatusComponent(
+  store: BackendStatusStore,
+  modalFactory: ModalFactory,
+  logs: BackendLogsComponent,
+  router: TgRouter[FrontendPage],
+  authenticated: Signal[Boolean]
+) {
   import BackendStatusComponent._
 
   private def actionButton(text: String)(onPress: => Unit) =
@@ -103,6 +112,17 @@ class BackendStatusComponent(store: BackendStatusStore, modalFactory: ModalFacto
         selectedVar = Var(StatusTabId)
       ).element
 
+  /** Reached from the login page, so a visitor without a session needs the way back. */
+  private val backToLogin: HtmlElement =
+    div(
+      cls("mt-3 flex justify-center"),
+      child.maybe <-- authenticated.map(isAuthenticated =>
+        Option.unless(isAuthenticated)(
+          a(cls("text-sm text-body underline cursor-pointer"), "Back to login", router.navigateTo(LoginPage))
+        )
+      )
+    )
+
   def element: ReactiveHtmlElement[org.scalajs.dom.html.Div] =
     div(
       onMountBind { _ =>
@@ -114,7 +134,8 @@ class BackendStatusComponent(store: BackendStatusStore, modalFactory: ModalFacto
           header = TgCard.CardHeader.plainText("Backend status", TgCard.CardHeaderSize.H3),
           body = TgCard.HtmlCardContent(body)
         )
-        .element
+        .element,
+      backToLogin
     )
 }
 

@@ -328,10 +328,13 @@ runs only on a database that was just created, and `CreateAdminAccount` seeds th
 legacy `togger-local`). Development mode keeps `togger-local-development`. `DbMigrationRunner` (`b-07-main`,
 `com.togger.dbmigration`) creates the database if missing, applies the changelog and copies the data of the previous
 version into it: the highest older `togger-local-X.Y.Z`, else the legacy `togger-local`, else nothing (fresh install).
+The migrations **chain**: a source several releases back gets the rules of every release after it up to the target merged
+(`DbMigration.chain`, `CopyRules.andThen`), in one copy. A derived-column function of a later release sees the row with the
+source's column names, so it must not read a column an earlier release renamed.
 The old database is only read, never changed or dropped. The copy is complete once the version is a row of
 `db_migration_log`; a database without that row is dropped and rebuilt on the next start, and a failed migration drops
-the new database and aborts startup. `DbMigration<X_Y_Z>` classes (registry `DbMigrations.all`) hold what changed between
-two versions as `CopyRules` for the generic `TableCopier` (copies the columns both schemas have, same table names, FK
+the new database and aborts startup. `DbMigration<X_Y_Z>` classes (registry `DbMigrations.all`) hold what changed since the previous release
+as `rules: CopyRules` for the generic `TableCopier` (copies the columns both schemas have, same table names, FK
 checks off, one transaction): renamed tables/columns, derived values for new NOT NULL columns, skipped tables. **Every
 release adds its `DbMigration<X_Y_Z>` class, a no-op (`CopyRules.noChanges`) when the schema did not change**;
 `DbMigrationsTest` fails when the Tauri version has none. The migration tests build the old schema from the frozen

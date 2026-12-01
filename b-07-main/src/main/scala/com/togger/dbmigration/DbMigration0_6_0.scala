@@ -1,8 +1,5 @@
 package com.togger.dbmigration
 
-import cats.effect.IO
-import cats.syntax.apply._
-
 import java.sql.Date
 import java.sql.Timestamp
 import java.time.ZoneOffset
@@ -13,13 +10,10 @@ import java.time.ZoneOffset
 class DbMigration0_6_0 extends DbMigration {
   override val version: SemVer = SemVer(0, 6, 0)
 
-  private val rules = CopyRules(
+  override val rules: CopyRules = CopyRules(
     columnRenames = Map(("log_entry_version", "text") -> "text_external"),
     derivedColumns = Map(("log_entry", "log_date") -> logDateOfCreatedAt)
   )
-
-  override def migrate(source: DbConnection, target: DbConnection): IO[Unit] =
-    (source.open, target.open).tupled.use { case (from, to) => new TableCopier(rules).copy(from, to) }
 
   private def logDateOfCreatedAt(row: Map[String, AnyRef]): AnyRef =
     Date.valueOf(row("created_at").asInstanceOf[Timestamp].toInstant.atOffset(ZoneOffset.UTC).toLocalDate)
