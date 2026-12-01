@@ -534,7 +534,13 @@ class TgSplitRender(router: TgRouter[FrontendPage], previewConfig: PreviewConfig
             .map {
               case HomePage => router.route(ShowAllOrganizationsPage()); div()
               case BackendStatusPage =>
-                new BackendStatusComponent(backendStatusStore, modalFactory, backendLogsComponent).element
+                new BackendStatusComponent(
+                  backendStatusStore,
+                  modalFactory,
+                  backendLogsComponent,
+                  router,
+                  loginRepo.authenticatedSignal.map(_.isDefined)
+                ).element
               case LoginPage => new LoginComponent(router, loginService, spinnerService, modalFactory).element
               case ChangePasswordPage =>
                 new ChangePasswordComponent(changePasswordService, accountService, spinnerService, modalFactory).element
