@@ -52,7 +52,7 @@ class DbMigrationRunner(
 
   private def migrateFrom(source: String, dbName: String, version: SemVer): IO[Unit] =
     migrations.find(_.version == version) match {
-      case None => IO.raiseError(new IllegalStateException(s"There is no DbMigration for version ${version.render}"))
+      case None    => IO.raiseError(new IllegalStateException(s"There is no DbMigration for version ${version.render}"))
       case Some(_) =>
         // an unversioned (legacy) source predates every migration
         val sourceVersion = DbNames.versionOf(source).getOrElse(SemVer(0, 0, 0))
