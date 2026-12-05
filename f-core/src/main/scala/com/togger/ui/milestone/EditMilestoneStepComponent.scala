@@ -182,6 +182,7 @@ class EditMilestoneStepComponent(
   private def openCloseDialog(status: MilestoneStepStatus): Unit = {
     closeStatus.set(status)
     closeComment.set("")
+    closeEndDate.set(Some(formState.now().endDate).filter(_.nonEmpty).getOrElse(tgClock.currentDate().toString))
     closeDialogOpen.set(true)
   }
 
@@ -266,26 +267,14 @@ class EditMilestoneStepComponent(
     tgInputType = TgInputType.Text
   )
 
-  private val startDateInput = formState.tgInputManualErrorLPSig(
-    inputAndUpdater = selectorAndUpdaterMacro(_.startDate),
-    errors = EventStream.empty,
-    labelValue = "Start date",
-    tgInputType = TgInputType.Date
-  )
-
-  private val dueDateInput = formState.tgInputManualErrorLPSig(
-    inputAndUpdater = selectorAndUpdaterMacro(_.dueDate),
-    errors = EventStream.empty,
-    labelValue = "Due date",
-    tgInputType = TgInputType.Date
-  )
-
-  private val endDateInput = formState.tgInputManualErrorLPSig(
-    inputAndUpdater = selectorAndUpdaterMacro(_.endDate),
-    errors = EventStream.empty,
-    labelValue = "End date",
-    tgInputType = TgInputType.Date,
-    isRequired = false
+  private val dateBadges = new MilestoneDateBadges(
+    dates = formState.signal.map(form => form.startDate -> form.dueDate),
+    currentDates = () => formState.now().startDate -> formState.now().dueDate,
+    currentWorkDays = () => workDaysVar.now(),
+    onDates = (start, due) => formState.update(_.copy(startDate = start.toString, dueDate = due.toString)),
+    tgClock = tgClock,
+    endDate = formState.signal.map(_.endDate),
+    daysLeftWorkDays = Some(workDaysVar.signal)
   )
 
   private val descriptionEditor = formState.wysiwygSplitEditorSig(
@@ -335,7 +324,7 @@ class EditMilestoneStepComponent(
       onChoose = option => {
         val status = MilestoneStepStatus.withValue(option.id.toInt)
         if (status.isClosing) openCloseDialog(status)
-        else formState.update(_.copy(status = option.id))
+        else formState.update(_.copy(status = option.id, endDate = ""))
         statusMenuOpen.set(false)
       },
       widthCls = "w-64"
@@ -385,12 +374,10 @@ class EditMilestoneStepComponent(
               form(
                 onSubmit.preventDefault.mapTo(formState.now()) --> submitter,
                 nameInput.htmlElement.amend(cls("mb-4 max-w-[60ch]")),
-                div(cls("mb-4 flex flex-wrap items-center gap-4"), statusBadge),
                 div(
-                  cls("mb-4 flex flex-wrap gap-4"),
-                  startDateInput.htmlElement,
-                  dueDateInput.htmlElement,
-                  endDateInput.htmlElement
+                  cls("mb-4 flex flex-col gap-1.5"),
+                  div(cls("flex flex-wrap items-center gap-1.5"), statusBadge),
+                  dateBadges.element
                 ),
                 descriptionEditor.htmlElement.amend(cls("mb-4")),
                 changeCommentEditor.htmlElement.amend(cls("mb-4")),
