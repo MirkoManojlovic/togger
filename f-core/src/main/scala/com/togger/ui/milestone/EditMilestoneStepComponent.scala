@@ -18,6 +18,7 @@ import com.togger.ui.auth.TgCard
 import com.togger.ui.auth.TgInput.TgInputSyntax
 import com.togger.ui.auth.TgInput.tgInputStyle
 import com.togger.ui.auth.TgInputType
+import com.togger.ui.components.CalendarPickerPopup
 import com.togger.ui.components.ChartColorBadgeColor
 import com.togger.ui.components.QuickOption
 import com.togger.ui.components.QuickOptionsPopup
@@ -26,6 +27,7 @@ import com.togger.ui.components.wysiwyg.WYSIWYGTextEditorSplit.WYSIWYGTextEditor
 import com.togger.ui.modal.ModalStyles
 import com.togger.ui.project.ProjectService
 import com.togger.ui.spinner.SpinnerService
+import com.togger.ui.task.DateEmoji
 import com.togger.ui.task.TgDateFormater
 import com.togger.ui.toast.Toast
 import com.togger.util.FrontendMacros.selectorAndUpdaterMacro
@@ -183,6 +185,8 @@ class EditMilestoneStepComponent(
     closeStatus.set(status)
     closeComment.set("")
     closeEndDate.set(Some(formState.now().endDate).filter(_.nonEmpty).getOrElse(tgClock.currentDate().toString))
+    closePickerOpen.set(false)
+    closeStatusPopupOpen.set(false)
     closeDialogOpen.set(true)
   }
 
@@ -202,32 +206,97 @@ class EditMilestoneStepComponent(
     )
   }
 
-  private val closeDialog: HtmlElement =
+  private val closePickerOpen = Var(false)
+
+  private def closePicker: HtmlElement = {
+    val picked = MilestoneStepsDraft.parseDate(closeEndDate.now()).getOrElse(tgClock.currentDate())
+    CalendarPickerPopup(
+      initialMonth = picked,
+      today = tgClock.currentDate(),
+      tgDateFormater = tgDateFormater,
+      selected = Some(picked),
+      minDate = MilestoneStepsDraft.parseDate(formState.now().startDate),
+      isDisabled = day => !workDaysVar.now().contains(day.getDayOfWeek),
+      onPick = day => closeEndDate.set(day.toString),
+      onClose = () => closePickerOpen.set(false)
+    ).element
+  }
+
+  private def closeEndDateField: HtmlElement =
+    div(
+      cls("relative"),
+      input(
+        typ("text"),
+        readOnly(true),
+        cls(tgInputStyle),
+        cls("cursor-pointer"),
+        cls("ring-2 ring-blue-500") <-- closePickerOpen.signal,
+        aria.label("End date"),
+        value <-- closeEndDate.signal.map(raw =>
+          MilestoneStepsDraft
+            .parseDate(raw)
+            .fold(raw)(date => s"${DateEmoji.End} ${tgDateFormater.asAmericanDate(date)}")
+        ),
+        // stopPropagation keeps this click from reaching the popup's own outside-click listener
+        onClick.stopPropagation.mapToUnit --> (_ => closePickerOpen.update(!_))
+      ),
+      child.maybe <-- closePickerOpen.signal.map(Option.when(_)(closePicker))
+    )
+
+  private val closeStatusPopupOpen = Var(false)
+
+  private def closeStatusPopup: HtmlElement =
+    QuickOptionsPopup(
+      options = MilestoneStepClose.closingStatuses.map(status =>
+        QuickOption(
+          status.value.toString,
+          status.toStringWithEmoji,
+          status.description,
+          closeStatus.now() == status,
+          Some(ChartColorBadgeColor.of(status))
+        )
+      ),
+      onChoose = option => {
+        closeStatus.set(MilestoneStepStatus.withValue(option.id.toInt))
+        closeStatusPopupOpen.set(false)
+      }
+    ).element
+
+  private def closeStatusField: HtmlElement =
+    div(
+      cls("relative"),
+      label(cls("block mb-2.5 text-sm font-medium text-heading"), "Status"),
+      button(
+        typ("button"),
+        cls(tgInputStyle),
+        cls("flex items-center w-full text-left cursor-pointer"),
+        cls("ring-2 ring-blue-500") <-- closeStatusPopupOpen.signal,
+        aria.label("Status"),
+        child <-- closeStatus.signal.map(status =>
+          TgBadge(text = status.toStringWithEmoji, color = ChartColorBadgeColor.of(status), bordered = true).element
+        ),
+        // stopPropagation keeps this click from reaching the outside-click listener below
+        onClick.stopPropagation.mapToUnit --> (_ => closeStatusPopupOpen.update(!_))
+      ),
+      child.maybe <-- closeStatusPopupOpen.signal.map(Option.when(_)(closeStatusPopup)),
+      onMountBind(ctx =>
+        documentEvents(_.onClick)
+          .filter(event => !ctx.thisNode.ref.contains(event.target.asInstanceOf[dom.Node]))
+          .mapToUnit --> (_ => closeStatusPopupOpen.set(false))
+      )
+    )
+
+  private def closeDialog: HtmlElement =
     div(
       cls(ModalStyles.wrapperCls),
       ModalStyles.closeOnBackdropOrEscape(Observer(_ => closeDialogOpen.set(false))),
       div(
         cls(ModalStyles.contentBoxCls),
-        cls("w-full max-w-md"),
+        cls("w-full max-w-sm"),
         h3(cls(ModalStyles.titleCls), cls("mb-4"), "Close step"),
-        div(
-          cls("mb-4 flex gap-2"),
-          MilestoneStepClose.closingStatuses.map { status =>
-            button(
-              typ("button"),
-              cls(ModalStyles.secondaryButtonCls),
-              cls("ring-2 ring-blue-500") <-- closeStatus.signal.map(_ == status),
-              status.toStringWithEmoji,
-              onClick.mapToUnit --> (_ => closeStatus.set(status))
-            )
-          }
-        ),
+        div(cls("mb-4"), closeStatusField),
         label(cls("block mb-2.5 text-sm font-medium text-heading"), "End date"),
-        input(
-          typ("date"),
-          cls(tgInputStyle),
-          controlled(value <-- closeEndDate.signal, onInput.mapToValue --> closeEndDate)
-        ),
+        closeEndDateField,
         label(cls("block mt-4 mb-2.5 text-sm font-medium text-heading"), "Change comment"),
         textArea(
           cls(
@@ -237,10 +306,10 @@ class EditMilestoneStepComponent(
           placeholder("Why is the step closed?"),
           controlled(value <-- closeComment.signal, onInput.mapToValue --> closeComment)
         ),
-        children <-- closeErrors.map(_.map(error => p(cls("mt-2 text-sm text-red-600 dark:text-red-500"), error))),
+        children <-- closeErrors.map(_.map(error => p(cls("mt-2 text-sm text-danger"), error))),
         div(
           cls(ModalStyles.footerCls),
-          cls("justify-end"),
+          cls("justify-end mt-72"),
           button(
             typ("button"),
             cls(ModalStyles.secondaryButtonCls),
@@ -250,6 +319,7 @@ class EditMilestoneStepComponent(
           button(
             typ("button"),
             cls(ModalStyles.primaryButtonCls),
+            cls("disabled:opacity-50 disabled:cursor-not-allowed"),
             "Close step",
             disabled <-- closeErrors.map(_.nonEmpty),
             onClick.mapToUnit --> (_ => closeStep())
