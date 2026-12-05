@@ -23,6 +23,7 @@ import com.togger.ui.components.ChartColorBadgeColor
 import com.togger.ui.components.QuickOption
 import com.togger.ui.components.QuickOptionsPopup
 import com.togger.ui.components.TgBadge
+import com.togger.ui.components.TgBadgeColor
 import com.togger.ui.components.wysiwyg.WYSIWYGTextEditorSplit
 import com.togger.ui.components.wysiwyg.WYSIWYGTextEditorSplit.WYSIWYGTextEditorSplitSyntax
 import com.togger.ui.modal.ModalStyles
@@ -417,24 +418,48 @@ class EditMilestoneStepComponent(
       )
     )
 
+  private def historyRow(modifiers: Modifier[HtmlElement]*): HtmlElement =
+    div(cls("flex flex-wrap items-center gap-1.5"), modifiers)
+
+  private def versionCard(version: MilestoneStepVersionDto): HtmlElement =
+    div(
+      cls("mb-3 p-3 flex flex-col gap-2 border border-default rounded-base bg-neutral-primary-soft shadow-md"),
+      div(
+        cls("flex items-start justify-between gap-2"),
+        div(cls("min-w-0 text-sm font-medium text-heading break-words"), s"📌 ${version.name}"),
+        div(
+          cls("shrink-0 text-xs text-body-subtle"),
+          s"🕒 Created At ${tgDateFormater.yearMonthDayTimeFormat(version.createdAt)} UTC"
+        )
+      ),
+      historyRow(
+        TgBadge(
+          text = version.status.toStringWithEmoji,
+          color = ChartColorBadgeColor.of(version.status),
+          bordered = true
+        ).element,
+        TgBadge(text = s"🔢 Position ${version.position + 1}", color = TgBadgeColor.Gray).element
+      ),
+      historyRow(
+        TgBadge(text = tgDateFormater.asStartDate(version.startDate), color = TgBadgeColor.Gray).element,
+        TgBadge(text = tgDateFormater.asDueDate(version.dueDate), color = TgBadgeColor.Gray).element,
+        version.endDate.map(end => TgBadge(text = tgDateFormater.asEndDate(end), color = TgBadgeColor.Success).element)
+      ),
+      Option.when(version.changeComment.nonEmpty)(
+        div(
+          cls("pt-2 flex items-start gap-1.5 border-t border-default"),
+          span(cls("text-sm"), "💬"),
+          div(cls("min-w-0"), tgMarkdown.toLaminarDiv(version.changeComment))
+        )
+      )
+    )
+
   /** Read-only: every version with its state and the comment that explains it. */
   private def historyPanel: HtmlElement =
     div(
       cls("mt-6"),
-      h4(cls("mb-2 text-sm font-medium text-heading"), "Version history"),
-      children <-- versionsVar.signal.map(_.map { version =>
-        div(
-          cls("mb-3 p-3 border border-default rounded-base bg-neutral-primary-soft shadow-md"),
-          div(
-            cls("mb-2 text-xs text-body-subtle"),
-            s"${version.name} - ${version.status.toStringWithEmoji} - position ${version.position + 1} - " +
-              s"${tgDateFormater.asAmericanDate(version.startDate)} to ${tgDateFormater.asAmericanDate(version.dueDate)}" +
-              version.endDate.fold("")(end => s", ended ${tgDateFormater.asAmericanDate(end)}") +
-              s" - ${tgDateFormater.yearMonthDayTimeFormat(version.createdAt)}"
-          ),
-          Option.when(version.changeComment.nonEmpty)(tgMarkdown.toLaminarDiv(version.changeComment))
-        )
-      })
+      h4(cls("mb-2 text-sm font-medium text-heading"), "🕘 Version history"),
+      children <-- versionsVar.signal.map(_.map(versionCard))
     )
 
   val element: HtmlElement =
