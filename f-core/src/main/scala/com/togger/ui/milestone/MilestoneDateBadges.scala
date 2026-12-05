@@ -82,8 +82,8 @@ class MilestoneDateBadges(
             Seq(
               badge(parse(start), DateEmoji.Start, BulkEditKind.StartDate),
               badge(parse(due), dueLabel, BulkEditKind.DueDate)
-            ) ++ Option.when(daysLeftWorkDays.isDefined)(duration(parse(start), parse(due), workDays)).flatten ++
-              parse(end).map(endBadge) ++ Option
+            ) ++ parse(end).map(endBadge) ++
+              Option.when(daysLeftWorkDays.isDefined)(duration(parse(start), parse(due), workDays)).flatten ++ Option
                 .when(daysLeftWorkDays.isDefined && parse(end).isEmpty)(daysLeft(parse(due), workDays))
                 .flatten,
             popups
