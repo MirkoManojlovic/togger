@@ -23,6 +23,7 @@ import com.togger.ui.components.ChartColorBadgeColor
 import com.togger.ui.components.QuickOption
 import com.togger.ui.components.QuickOptionsPopup
 import com.togger.ui.components.TgBadge
+import com.togger.ui.components.wysiwyg.WYSIWYGTextEditorSplit
 import com.togger.ui.components.wysiwyg.WYSIWYGTextEditorSplit.WYSIWYGTextEditorSplitSyntax
 import com.togger.ui.modal.ModalStyles
 import com.togger.ui.project.ProjectService
@@ -286,26 +287,32 @@ class EditMilestoneStepComponent(
       )
     )
 
+  /** One per opening of the dialog. It reports without a delay, so that Close step cannot save a comment that lacks
+    * what was typed last.
+    */
+  private def closeCommentEditor: WYSIWYGTextEditorSplit =
+    WYSIWYGTextEditorSplit(
+      inputSignal = closeComment.signal,
+      inputStateUpdater = closeComment.writer,
+      labelValue = "Change comment",
+      placeholderValue = "Why is the step closed?",
+      minHeightRem = 14,
+      minWidthRem = 36,
+      debounceTimeMillis = 0
+    )
+
   private def closeDialog: HtmlElement =
     div(
       cls(ModalStyles.wrapperCls),
       ModalStyles.closeOnBackdropOrEscape(Observer(_ => closeDialogOpen.set(false))),
       div(
         cls(ModalStyles.contentBoxCls),
-        cls("w-full max-w-sm"),
+        cls("w-full max-w-4xl max-h-full overflow-y-auto"),
         h3(cls(ModalStyles.titleCls), cls("mb-4"), "Close step"),
         div(cls("mb-4"), closeStatusField),
         label(cls("block mb-2.5 text-sm font-medium text-heading"), "End date"),
         closeEndDateField,
-        label(cls("block mt-4 mb-2.5 text-sm font-medium text-heading"), "Change comment"),
-        textArea(
-          cls(
-            "w-full p-2.5 text-sm text-heading bg-neutral-secondary-medium border border-default-medium rounded-base"
-          ),
-          rows(3),
-          placeholder("Why is the step closed?"),
-          controlled(value <-- closeComment.signal, onInput.mapToValue --> closeComment)
-        ),
+        closeCommentEditor.htmlElement.amend(cls("mt-4")),
         children <-- closeErrors.map(_.map(error => p(cls("mt-2 text-sm text-danger"), error))),
         div(
           cls(ModalStyles.footerCls),
