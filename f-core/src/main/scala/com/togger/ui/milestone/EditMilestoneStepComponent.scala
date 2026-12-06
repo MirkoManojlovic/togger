@@ -18,14 +18,18 @@ import com.togger.ui.auth.TgCard
 import com.togger.ui.auth.TgInput.TgInputSyntax
 import com.togger.ui.auth.TgInput.tgInputStyle
 import com.togger.ui.auth.TgInputType
+import com.togger.ui.components.CalendarPickerPopup
 import com.togger.ui.components.ChartColorBadgeColor
 import com.togger.ui.components.QuickOption
 import com.togger.ui.components.QuickOptionsPopup
 import com.togger.ui.components.TgBadge
+import com.togger.ui.components.TgBadgeColor
+import com.togger.ui.components.wysiwyg.WYSIWYGTextEditorSplit
 import com.togger.ui.components.wysiwyg.WYSIWYGTextEditorSplit.WYSIWYGTextEditorSplitSyntax
 import com.togger.ui.modal.ModalStyles
 import com.togger.ui.project.ProjectService
 import com.togger.ui.spinner.SpinnerService
+import com.togger.ui.task.DateEmoji
 import com.togger.ui.task.TgDateFormater
 import com.togger.ui.toast.Toast
 import com.togger.util.FrontendMacros.selectorAndUpdaterMacro
@@ -182,6 +186,9 @@ class EditMilestoneStepComponent(
   private def openCloseDialog(status: MilestoneStepStatus): Unit = {
     closeStatus.set(status)
     closeComment.set("")
+    closeEndDate.set(Some(formState.now().endDate).filter(_.nonEmpty).getOrElse(tgClock.currentDate().toString))
+    closePickerOpen.set(false)
+    closeStatusPopupOpen.set(false)
     closeDialogOpen.set(true)
   }
 
@@ -201,45 +208,116 @@ class EditMilestoneStepComponent(
     )
   }
 
-  private val closeDialog: HtmlElement =
+  private val closePickerOpen = Var(false)
+
+  private def closePicker: HtmlElement = {
+    val picked = MilestoneStepsDraft.parseDate(closeEndDate.now()).getOrElse(tgClock.currentDate())
+    CalendarPickerPopup(
+      initialMonth = picked,
+      today = tgClock.currentDate(),
+      tgDateFormater = tgDateFormater,
+      selected = Some(picked),
+      minDate = MilestoneStepsDraft.parseDate(formState.now().startDate),
+      isDisabled = day => !workDaysVar.now().contains(day.getDayOfWeek),
+      onPick = day => closeEndDate.set(day.toString),
+      onClose = () => closePickerOpen.set(false)
+    ).element
+  }
+
+  private def closeEndDateField: HtmlElement =
+    div(
+      cls("relative"),
+      input(
+        typ("text"),
+        readOnly(true),
+        cls(tgInputStyle),
+        cls("cursor-pointer"),
+        cls("ring-2 ring-blue-500") <-- closePickerOpen.signal,
+        aria.label("End date"),
+        value <-- closeEndDate.signal.map(raw =>
+          MilestoneStepsDraft
+            .parseDate(raw)
+            .fold(raw)(date => s"${DateEmoji.End} ${tgDateFormater.asAmericanDate(date)}")
+        ),
+        // stopPropagation keeps this click from reaching the popup's own outside-click listener
+        onClick.stopPropagation.mapToUnit --> (_ => closePickerOpen.update(!_))
+      ),
+      child.maybe <-- closePickerOpen.signal.map(Option.when(_)(closePicker))
+    )
+
+  private val closeStatusPopupOpen = Var(false)
+
+  private def closeStatusPopup: HtmlElement =
+    QuickOptionsPopup(
+      options = MilestoneStepClose.closingStatuses.map(status =>
+        QuickOption(
+          status.value.toString,
+          status.toStringWithEmoji,
+          status.description,
+          closeStatus.now() == status,
+          Some(ChartColorBadgeColor.of(status))
+        )
+      ),
+      onChoose = option => {
+        closeStatus.set(MilestoneStepStatus.withValue(option.id.toInt))
+        closeStatusPopupOpen.set(false)
+      }
+    ).element
+
+  private def closeStatusField: HtmlElement =
+    div(
+      cls("relative"),
+      label(cls("block mb-2.5 text-sm font-medium text-heading"), "Status"),
+      button(
+        typ("button"),
+        cls(tgInputStyle),
+        cls("flex items-center w-full text-left cursor-pointer"),
+        cls("ring-2 ring-blue-500") <-- closeStatusPopupOpen.signal,
+        aria.label("Status"),
+        child <-- closeStatus.signal.map(status =>
+          TgBadge(text = status.toStringWithEmoji, color = ChartColorBadgeColor.of(status), bordered = true).element
+        ),
+        // stopPropagation keeps this click from reaching the outside-click listener below
+        onClick.stopPropagation.mapToUnit --> (_ => closeStatusPopupOpen.update(!_))
+      ),
+      child.maybe <-- closeStatusPopupOpen.signal.map(Option.when(_)(closeStatusPopup)),
+      onMountBind(ctx =>
+        documentEvents(_.onClick)
+          .filter(event => !ctx.thisNode.ref.contains(event.target.asInstanceOf[dom.Node]))
+          .mapToUnit --> (_ => closeStatusPopupOpen.set(false))
+      )
+    )
+
+  /** One per opening of the dialog. It reports without a delay, so that Close step cannot save a comment that lacks
+    * what was typed last.
+    */
+  private def closeCommentEditor: WYSIWYGTextEditorSplit =
+    WYSIWYGTextEditorSplit(
+      inputSignal = closeComment.signal,
+      inputStateUpdater = closeComment.writer,
+      labelValue = "Change comment",
+      placeholderValue = "Why is the step closed?",
+      minHeightRem = 14,
+      minWidthRem = 36,
+      debounceTimeMillis = 0
+    )
+
+  private def closeDialog: HtmlElement =
     div(
       cls(ModalStyles.wrapperCls),
       ModalStyles.closeOnBackdropOrEscape(Observer(_ => closeDialogOpen.set(false))),
       div(
         cls(ModalStyles.contentBoxCls),
-        cls("w-full max-w-md"),
+        cls("w-full max-w-4xl max-h-full overflow-y-auto"),
         h3(cls(ModalStyles.titleCls), cls("mb-4"), "Close step"),
-        div(
-          cls("mb-4 flex gap-2"),
-          MilestoneStepClose.closingStatuses.map { status =>
-            button(
-              typ("button"),
-              cls(ModalStyles.secondaryButtonCls),
-              cls("ring-2 ring-blue-500") <-- closeStatus.signal.map(_ == status),
-              status.toStringWithEmoji,
-              onClick.mapToUnit --> (_ => closeStatus.set(status))
-            )
-          }
-        ),
+        div(cls("mb-4"), closeStatusField),
         label(cls("block mb-2.5 text-sm font-medium text-heading"), "End date"),
-        input(
-          typ("date"),
-          cls(tgInputStyle),
-          controlled(value <-- closeEndDate.signal, onInput.mapToValue --> closeEndDate)
-        ),
-        label(cls("block mt-4 mb-2.5 text-sm font-medium text-heading"), "Change comment"),
-        textArea(
-          cls(
-            "w-full p-2.5 text-sm text-heading bg-neutral-secondary-medium border border-default-medium rounded-base"
-          ),
-          rows(3),
-          placeholder("Why is the step closed?"),
-          controlled(value <-- closeComment.signal, onInput.mapToValue --> closeComment)
-        ),
-        children <-- closeErrors.map(_.map(error => p(cls("mt-2 text-sm text-red-600 dark:text-red-500"), error))),
+        closeEndDateField,
+        closeCommentEditor.htmlElement.amend(cls("mt-4")),
+        children <-- closeErrors.map(_.map(error => p(cls("mt-2 text-sm text-danger"), error))),
         div(
           cls(ModalStyles.footerCls),
-          cls("justify-end"),
+          cls("justify-end mt-72"),
           button(
             typ("button"),
             cls(ModalStyles.secondaryButtonCls),
@@ -249,6 +327,7 @@ class EditMilestoneStepComponent(
           button(
             typ("button"),
             cls(ModalStyles.primaryButtonCls),
+            cls("disabled:opacity-50 disabled:cursor-not-allowed"),
             "Close step",
             disabled <-- closeErrors.map(_.nonEmpty),
             onClick.mapToUnit --> (_ => closeStep())
@@ -266,26 +345,14 @@ class EditMilestoneStepComponent(
     tgInputType = TgInputType.Text
   )
 
-  private val startDateInput = formState.tgInputManualErrorLPSig(
-    inputAndUpdater = selectorAndUpdaterMacro(_.startDate),
-    errors = EventStream.empty,
-    labelValue = "Start date",
-    tgInputType = TgInputType.Date
-  )
-
-  private val dueDateInput = formState.tgInputManualErrorLPSig(
-    inputAndUpdater = selectorAndUpdaterMacro(_.dueDate),
-    errors = EventStream.empty,
-    labelValue = "Due date",
-    tgInputType = TgInputType.Date
-  )
-
-  private val endDateInput = formState.tgInputManualErrorLPSig(
-    inputAndUpdater = selectorAndUpdaterMacro(_.endDate),
-    errors = EventStream.empty,
-    labelValue = "End date",
-    tgInputType = TgInputType.Date,
-    isRequired = false
+  private val dateBadges = new MilestoneDateBadges(
+    dates = formState.signal.map(form => form.startDate -> form.dueDate),
+    currentDates = () => formState.now().startDate -> formState.now().dueDate,
+    currentWorkDays = () => workDaysVar.now(),
+    onDates = (start, due) => formState.update(_.copy(startDate = start.toString, dueDate = due.toString)),
+    tgClock = tgClock,
+    endDate = formState.signal.map(_.endDate),
+    daysLeftWorkDays = Some(workDaysVar.signal)
   )
 
   private val descriptionEditor = formState.wysiwygSplitEditorSig(
@@ -335,7 +402,7 @@ class EditMilestoneStepComponent(
       onChoose = option => {
         val status = MilestoneStepStatus.withValue(option.id.toInt)
         if (status.isClosing) openCloseDialog(status)
-        else formState.update(_.copy(status = option.id))
+        else formState.update(_.copy(status = option.id, endDate = ""))
         statusMenuOpen.set(false)
       },
       widthCls = "w-64"
@@ -351,24 +418,48 @@ class EditMilestoneStepComponent(
       )
     )
 
+  private def historyRow(modifiers: Modifier[HtmlElement]*): HtmlElement =
+    div(cls("flex flex-wrap items-center gap-1.5"), modifiers)
+
+  private def versionCard(version: MilestoneStepVersionDto): HtmlElement =
+    div(
+      cls("mb-3 p-3 flex flex-col gap-2 border border-default rounded-base bg-neutral-primary-soft shadow-md"),
+      div(
+        cls("flex items-start justify-between gap-2"),
+        div(cls("min-w-0 text-sm font-medium text-heading break-words"), s"📌 ${version.name}"),
+        div(
+          cls("shrink-0 text-xs text-body-subtle"),
+          s"🕒 Created At ${tgDateFormater.yearMonthDayTimeFormat(version.createdAt)} UTC"
+        )
+      ),
+      historyRow(
+        TgBadge(
+          text = version.status.toStringWithEmoji,
+          color = ChartColorBadgeColor.of(version.status),
+          bordered = true
+        ).element,
+        TgBadge(text = s"🔢 Position ${version.position + 1}", color = TgBadgeColor.Gray).element
+      ),
+      historyRow(
+        TgBadge(text = tgDateFormater.asStartDate(version.startDate), color = TgBadgeColor.Gray).element,
+        TgBadge(text = tgDateFormater.asDueDate(version.dueDate), color = TgBadgeColor.Gray).element,
+        version.endDate.map(end => TgBadge(text = tgDateFormater.asEndDate(end), color = TgBadgeColor.Success).element)
+      ),
+      Option.when(version.changeComment.nonEmpty)(
+        div(
+          cls("pt-2 flex items-start gap-1.5 border-t border-default"),
+          span(cls("text-sm"), "💬"),
+          div(cls("min-w-0"), tgMarkdown.toLaminarDiv(version.changeComment))
+        )
+      )
+    )
+
   /** Read-only: every version with its state and the comment that explains it. */
   private def historyPanel: HtmlElement =
     div(
       cls("mt-6"),
-      h4(cls("mb-2 text-sm font-medium text-heading"), "Version history"),
-      children <-- versionsVar.signal.map(_.map { version =>
-        div(
-          cls("mb-3 p-3 border border-default rounded-base bg-neutral-primary-soft shadow-md"),
-          div(
-            cls("mb-2 text-xs text-body-subtle"),
-            s"${version.name} - ${version.status.toStringWithEmoji} - position ${version.position + 1} - " +
-              s"${tgDateFormater.asAmericanDate(version.startDate)} to ${tgDateFormater.asAmericanDate(version.dueDate)}" +
-              version.endDate.fold("")(end => s", ended ${tgDateFormater.asAmericanDate(end)}") +
-              s" - ${tgDateFormater.yearMonthDayTimeFormat(version.createdAt)}"
-          ),
-          Option.when(version.changeComment.nonEmpty)(tgMarkdown.toLaminarDiv(version.changeComment))
-        )
-      })
+      h4(cls("mb-2 text-sm font-medium text-heading"), "🕘 Version history"),
+      children <-- versionsVar.signal.map(_.map(versionCard))
     )
 
   val element: HtmlElement =
@@ -385,12 +476,10 @@ class EditMilestoneStepComponent(
               form(
                 onSubmit.preventDefault.mapTo(formState.now()) --> submitter,
                 nameInput.htmlElement.amend(cls("mb-4 max-w-[60ch]")),
-                div(cls("mb-4 flex flex-wrap items-center gap-4"), statusBadge),
                 div(
-                  cls("mb-4 flex flex-wrap gap-4"),
-                  startDateInput.htmlElement,
-                  dueDateInput.htmlElement,
-                  endDateInput.htmlElement
+                  cls("mb-4 flex flex-col gap-1.5"),
+                  div(cls("flex flex-wrap items-center gap-1.5"), statusBadge),
+                  dateBadges.element
                 ),
                 descriptionEditor.htmlElement.amend(cls("mb-4")),
                 changeCommentEditor.htmlElement.amend(cls("mb-4")),
