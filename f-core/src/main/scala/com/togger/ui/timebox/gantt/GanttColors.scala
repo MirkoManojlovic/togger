@@ -35,9 +35,9 @@ object DiffColors extends GanttColors {
     layout.barElement(tooltip, GanttRowColor.Class, placed)
 }
 
-/** The blue of DiffColors, filled to the share of the tasks that are done: with no task done the
-  * bar is the colour with more opacity, with all of them done it is solid. In the middle it shows the number of tasks
-  * and the number of those done, in dark text on a bright colour and in light text on a dark one.
+/** The blue of DiffColors, filled to the share of the tasks that are done: with no task done the bar is the colour with
+  * more opacity, with all of them done it is solid. In the middle it shows the number of tasks and the number of those
+  * done, in dark text on a bright colour and in light text on a dark one.
   */
 object Percentages extends GanttColors {
 
