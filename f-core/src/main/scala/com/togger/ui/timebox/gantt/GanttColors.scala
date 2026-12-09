@@ -18,7 +18,12 @@ trait GanttColors {
   ): HtmlElement
 }
 
-/** A solid bar, each row in a different colour of the palette. */
+/** Every row has the same colour, so the colour carries no meaning. Written out in full so Tailwind finds the class. */
+object GanttRowColor {
+  val Class = "bg-blue-600"
+}
+
+/** A solid bar, all rows in the same blue. */
 object DiffColors extends GanttColors {
   override def bar(
     layout: GanttChartLayout,
@@ -27,12 +32,12 @@ object DiffColors extends GanttColors {
     progress: GanttBarProgress,
     placed: GanttBar.Placed
   ): HtmlElement =
-    layout.barElement(tooltip, GanttAssigneeColors.Palette(index % GanttAssigneeColors.Palette.size), placed)
+    layout.barElement(tooltip, GanttRowColor.Class, placed)
 }
 
-/** The colour of the row as DiffColors has it, filled to the share of the tasks that are done: with no task done the
-  * bar is the colour with more opacity, with all of them done it is solid. In the middle it shows the number of tasks
-  * and the number of those done, in dark text on a bright colour and in light text on a dark one.
+/** The blue of DiffColors, filled to the share of the tasks that are done: with no task done the bar is the colour with
+  * more opacity, with all of them done it is solid. In the middle it shows the number of tasks and the number of those
+  * done, in dark text on a bright colour and in light text on a dark one.
   */
 object Percentages extends GanttColors {
 
@@ -58,7 +63,7 @@ object Percentages extends GanttColors {
     progress: GanttBarProgress,
     placed: GanttBar.Placed
   ): HtmlElement = {
-    val color = GanttAssigneeColors.Palette(index % GanttAssigneeColors.Palette.size)
+    val color = GanttRowColor.Class
     val percent = math.round(progress.fraction * 100)
     div(
       cls(
