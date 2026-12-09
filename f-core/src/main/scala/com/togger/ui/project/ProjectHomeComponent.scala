@@ -213,7 +213,10 @@ class ProjectHomeComponent(
           bordered = true
         ).element
       ),
-      new MilestoneStepsGraphComponent(stepsVar.signal.map(_.getOrElse(milestone.id, Seq.empty))).element,
+      new MilestoneStepsGraphComponent(
+        stepsVar.signal.map(_.getOrElse(milestone.id, Seq.empty)),
+        onOpenStep = Some(stepId => router.route(EditMilestoneStepPage(projectId, stepId)))
+      ).element,
       milestoneTabs(
         MilestoneTaskRows(tasks, statuses, days, milestone.dueDate, tgClock.currentDate(), workDays),
         summariesVar.signal.map(_.getOrElse(milestone.id, Seq.empty)),

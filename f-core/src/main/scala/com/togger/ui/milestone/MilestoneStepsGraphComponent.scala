@@ -2,7 +2,10 @@ package com.togger.ui.milestone
 
 import com.raquo.laminar.api.L._
 import com.togger.dto.FindMilestoneStepResp
-import com.togger.ui.components.TgProgressColor
+import com.togger.ui.components.ChartColorBadgeColor
+import com.togger.ui.components.TgBadge
+import com.togger.ui.components.TgProgressComponent
+import com.togger.ui.components.TgProgressSize
 import com.togger.ui.components.TgProgressStyles
 import com.togger.ui.milestonetemplate.MilestoneStageEditing
 import com.togger.ui.milestonetemplate.MilestoneStageEditing.Stages
@@ -19,11 +22,13 @@ case class MilestoneStepsGraphEditing(onLayoutChange: Stages[UUID] => Unit, onAd
 /** The steps of a milestone as a graph of progress bars: the stages side by side in sequence and the steps of a stage,
   * which run in parallel, stacked in one column. With `editing` a step can be dragged onto another stage to run in
   * parallel with it, or into the gap between stages to get a stage of its own, and steps can be added; without it the
-  * graph is read only. Callers pass only the steps to show (no default step).
+  * graph is read only. Callers pass only the steps to show (no default step). With `onOpenStep` the name of a step is a
+  * link that opens it.
   */
 class MilestoneStepsGraphComponent(
   steps: Signal[Seq[FindMilestoneStepResp]],
-  editing: Option[MilestoneStepsGraphEditing] = None
+  editing: Option[MilestoneStepsGraphEditing] = None,
+  onOpenStep: Option[UUID => Unit] = None
 ) {
 
   /** Where a dragged step would land: in the stage, or in a stage of its own in the gap before a stage (the number of
@@ -40,13 +45,6 @@ class MilestoneStepsGraphComponent(
     steps.map(
       _.groupBy(_.position).toList.sortBy { case (position, _) => position }.map { case (_, stage) => stage.toList }
     )
-
-  /** Written out in full so Tailwind finds the classes. */
-  private def fillCls(color: TgProgressColor): String = color match {
-    case TgProgressColor.Success => "bg-success-soft"
-    case TgProgressColor.Dark    => "bg-dark-soft"
-    case _                       => "bg-brand-soft"
-  }
 
   private def clearDrag(): Unit = {
     dragged.set(None)
@@ -84,22 +82,38 @@ class MilestoneStepsGraphComponent(
       cls <-- dragged.signal.map(id => if (id.contains(step.id)) "opacity-50" else "")
     )
 
+  private def stepName(step: FindMilestoneStepResp): HtmlElement = {
+    val name = div(cls("min-w-0 truncate text-lg font-semibold text-heading"), step.name)
+    onOpenStep.fold(name) { open =>
+      name.amend(
+        cls("cursor-pointer hover:text-brand hover:underline"),
+        onClick.mapToUnit --> (_ => open(step.id))
+      )
+    }
+  }
+
   private def stepBar(step: FindMilestoneStepResp): HtmlElement = {
     val bar = StepBar.of(step)
     val percent = TgProgressStyles.percent(bar.value, bar.max)
     div(
-      cls("min-w-0"),
+      cls("min-w-0 rounded-base border border-default bg-neutral-primary-soft p-4 shadow-md"),
       title := bar.title,
       editing.fold[Modifier[HtmlElement]](emptyMod)(_ => dragModifiers(step)),
-      div(cls("mb-1 truncate text-center text-sm font-medium text-heading"), s"${step.status.emoji} ${step.name}"),
       div(
-        cls("relative h-8 overflow-hidden rounded-base border border-default-medium bg-neutral-primary-soft"),
-        div(cls(s"absolute inset-y-0 left-0 ${fillCls(bar.color)}"), width(s"$percent%")),
-        div(
-          cls("relative flex h-full items-center justify-center text-sm text-heading"),
-          s"${step.tasksTotal}/${step.tasksDone} ($percent%)"
-        )
-      )
+        cls("mb-4 flex items-start justify-between gap-3"),
+        stepName(step),
+        TgBadge(
+          text = step.status.toStringWithEmoji,
+          color = ChartColorBadgeColor.of(step.status),
+          bordered = true
+        ).element
+          .amend(cls("shrink-0 whitespace-nowrap"))
+      ),
+      div(
+        cls("mb-1 flex justify-end text-sm text-body"),
+        span(s"${step.tasksDone} / ${step.tasksTotal} tasks ($percent%)")
+      ),
+      TgProgressComponent(value = bar.value, max = bar.max, color = bar.color, size = TgProgressSize.Large).element
     )
   }
 
