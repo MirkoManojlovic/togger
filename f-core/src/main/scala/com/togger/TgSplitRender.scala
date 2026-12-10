@@ -516,6 +516,11 @@ class TgSplitRender(router: TgRouter[FrontendPage], previewConfig: PreviewConfig
         elementForSpinner,
         updateBanner.element,
         DesktopBridge.openStatusRequests --> (_ => router.route(BackendStatusPage)),
+        // both modals need an account, so a tray click while logged out only brings the window forward
+        DesktopBridge.openTeamDailyRequests.sample(loginRepo.authenticatedSignal).filter(_.isDefined) -->
+          (_ => teamDailyHost.open()),
+        DesktopBridge.openSlackerRequests.sample(loginRepo.authenticatedSignal).filter(_.isDefined) -->
+          (_ => slackerHost.open()),
         windowEvents(_.onBeforeUnload).filterWith(updaterStore.busy) --> (_.preventDefault()),
         toastHolder,
         elementForModal,

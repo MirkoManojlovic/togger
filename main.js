@@ -45,8 +45,8 @@ if (window.__TAURI_INTERNALS__) {
 
 // The Scala.js settings page reads and writes the settings that Rust keeps (settings.rs, closeToTray: closing the window
 // hides it to the tray) through this; both calls answer {closeToTray}. onSync(callback) and onOpenStatus(callback) run the
-// callback when "Sync now" or "Backend status" is chosen in the tray menu (tray.rs); both answer a function that stops
-// listening.
+// callback when "Sync now", "Backend status", "Team daily" or "Slacker" is chosen in the tray menu (tray.rs); all answer a
+// function that stops listening. onOpenStatus, onOpenTeamDaily and onOpenSlacker are the same shape as onSync.
 const onTrayEvent = (event, callback) => {
   const unlisten = listen(event, () => callback())
   return () => unlisten.then(stop => stop())
@@ -57,7 +57,9 @@ if (window.__TAURI_INTERNALS__) {
     getSettings: () => invoke('desktop_settings_get'),
     setSettings: (settings) => invoke('desktop_settings_set', {new: settings}),
     onSync: (callback) => onTrayEvent('tray-sync', callback),
-    onOpenStatus: (callback) => onTrayEvent('tray-open-status', callback)
+    onOpenStatus: (callback) => onTrayEvent('tray-open-status', callback),
+    onOpenTeamDaily: (callback) => onTrayEvent('tray-open-team-daily', callback),
+    onOpenSlacker: (callback) => onTrayEvent('tray-open-slacker', callback)
   }
 }
 

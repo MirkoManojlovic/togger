@@ -34,6 +34,12 @@ object DesktopBridge {
   /** One event each time "Backend status" is chosen in the tray menu; empty without the Tauri app. */
   val openStatusRequests: EventStream[Unit] = trayEvents("onOpenStatus")
 
+  /** One event each time "Team daily" is chosen in the tray menu; empty without the Tauri app. */
+  val openTeamDailyRequests: EventStream[Unit] = trayEvents("onOpenTeamDaily")
+
+  /** One event each time "Slacker" is chosen in the tray menu; empty without the Tauri app. */
+  val openSlackerRequests: EventStream[Unit] = trayEvents("onOpenSlacker")
+
   /** `subscribe` is a function of the bridge that takes the callback and answers the function that stops listening. */
   private def trayEvents(subscribe: String): EventStream[Unit] =
     bridge.fold[EventStream[Unit]](EventStream.empty) { bridge =>

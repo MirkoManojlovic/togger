@@ -19,8 +19,13 @@ const REFRESH_INTERVAL: Duration = Duration::from_secs(5);
 const SYNC_EVENT: &str = "tray-sync";
 /// The event that makes the frontend open the Backend status page (`window.tgDesktop.onOpenStatus`).
 const STATUS_PAGE_EVENT: &str = "tray-open-status";
+/// The events that make the frontend open the Team daily and the Slacker modal (when logged in).
+const TEAM_DAILY_EVENT: &str = "tray-open-team-daily";
+const SLACKER_EVENT: &str = "tray-open-slacker";
 
 const SHOW: &str = "show";
+const TEAM_DAILY: &str = "team-daily";
+const SLACKER: &str = "slacker";
 const STATUS_PAGE: &str = "status-page";
 const SYNC: &str = "sync";
 const QUIT: &str = "quit";
@@ -101,6 +106,12 @@ pub fn show_window(app: &AppHandle) {
     }
 }
 
+/// Brings the window forward and tells the frontend what to open.
+fn show_window_and_emit(app: &AppHandle, event: &str) {
+    show_window(app);
+    let _ = app.emit_to(WINDOW, event, ());
+}
+
 /// Reads the state of the sidecars (blocking: health checks) and puts it in the menu.
 pub fn refresh(app: &AppHandle) {
     let Some(state) = app.try_state::<TrayState>() else {
@@ -143,14 +154,10 @@ fn run_action(
 fn on_menu_event(app: &AppHandle, id: &str) {
     match id {
         SHOW => show_window(app),
-        STATUS_PAGE => {
-            show_window(app);
-            let _ = app.emit_to(WINDOW, STATUS_PAGE_EVENT, ());
-        }
-        SYNC => {
-            show_window(app);
-            let _ = app.emit_to(WINDOW, SYNC_EVENT, ());
-        }
+        STATUS_PAGE => show_window_and_emit(app, STATUS_PAGE_EVENT),
+        TEAM_DAILY => show_window_and_emit(app, TEAM_DAILY_EVENT),
+        SLACKER => show_window_and_emit(app, SLACKER_EVENT),
+        SYNC => show_window_and_emit(app, SYNC_EVENT),
         QUIT => app.exit(0),
         _ => {
             for sidecar in App::ALL {
@@ -189,6 +196,9 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         });
     }
     let menu = builder
+        .text(TEAM_DAILY, "Team daily")
+        .text(SLACKER, "Slacker")
+        .separator()
         .text(STATUS_PAGE, "Backend status")
         .text(SYNC, "Sync now")
         .separator()
