@@ -32,11 +32,11 @@ fn app_name(app: App) -> &'static str {
     }
 }
 
-/// `Backend: running · MCP: stopped`
+/// `▶️ Backend · ⏹️ MCP`: ▶️ runs, ⏹️ is stopped
 pub fn status_label(statuses: &[(App, bool)]) -> String {
     statuses
         .iter()
-        .map(|(app, running)| format!("{}: {}", app_name(*app), if *running { "running" } else { "stopped" }))
+        .map(|(app, running)| format!("{} {}", if *running { "▶️" } else { "⏹️" }, app_name(*app)))
         .collect::<Vec<_>>()
         .join(" · ")
 }
@@ -102,7 +102,7 @@ fn on_menu_event(app: &AppHandle, id: &str) {
 
 /// Creates the tray icon. A failure only costs the tray (see `hides_on_close`), so the caller logs it and goes on.
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
-    let status_item = MenuItemBuilder::with_id("status", "Backend: checking...")
+    let status_item = MenuItemBuilder::with_id("status", "Backend · MCP: checking...")
         .enabled(false)
         .build(app)?;
     let menu = MenuBuilder::new(app)
@@ -156,7 +156,7 @@ mod tests {
     fn labels_both_apps_running() {
         assert_eq!(
             status_label(&[(App::Backend, true), (App::Mcp, true)]),
-            "Backend: running · MCP: running"
+            "▶️ Backend · ▶️ MCP"
         );
     }
 
@@ -164,7 +164,7 @@ mod tests {
     fn labels_an_app_that_is_down() {
         assert_eq!(
             status_label(&[(App::Backend, true), (App::Mcp, false)]),
-            "Backend: running · MCP: stopped"
+            "▶️ Backend · ⏹️ MCP"
         );
     }
 }
