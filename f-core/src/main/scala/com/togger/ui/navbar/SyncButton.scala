@@ -1,6 +1,7 @@
 package com.togger.ui.navbar
 
 import com.raquo.laminar.api.L._
+import com.togger.ui.desktop.DesktopBridge
 import com.togger.ui.organization.TgIcons
 import com.togger.ui.synccheck.SyncPendingDot
 import com.togger.ui.synccheck.SyncService
@@ -19,6 +20,7 @@ class SyncButton(syncService: SyncService) {
       title <-- syncService.tooltip,
       aria.busy <-- syncService.running,
       syncService.autoSyncBinder,
+      DesktopBridge.syncRequests --> (_ => syncService.sync()),
       SyncPendingDot(syncService.pending, "There is something to sync"),
       span(cls("sr-only"), "Sync"),
       span(cls("inline-flex"), cls("animate-spin") <-- syncService.running, TgIcons.syncIcon("w-5 h-5")),

@@ -107,6 +107,7 @@ class NavbarComponent(
           "AI actions" -> ShowAllTgAiActionsPage(),
           "MCP" -> McpSettingsPage,
           "Updates" -> UpdaterSettingsPage,
+          "Desktop" -> DesktopSettingsPage,
           "Backend status" -> BackendStatusPage,
           "Accounts" -> ShowAllAccountsPage()
         ).map { case (label, page) =>
@@ -181,7 +182,8 @@ class NavbarComponent(
               _
             ) =>
           NavbarItems.organizationSelected
-        case SyncCheckSettingsPage | McpSettingsPage | UpdaterSettingsPage | BackendStatusPage | ShowAllAccountsPage(
+        case SyncCheckSettingsPage | McpSettingsPage | UpdaterSettingsPage | DesktopSettingsPage | BackendStatusPage |
+            ShowAllAccountsPage(
               _
             ) | EditAccountPage(
               _

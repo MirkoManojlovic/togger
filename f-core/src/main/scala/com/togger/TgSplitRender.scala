@@ -46,6 +46,8 @@ import com.togger.ui.contributions.ContributionsFeServicePreview
 import com.togger.ui.dataexportconfig._
 import com.togger.ui.dataexportstatus._
 import com.togger.ui.dataimportconfig._
+import com.togger.ui.desktop.DesktopBridge
+import com.togger.ui.desktop.DesktopSettingsComponent
 import com.togger.ui.localstorage.LocalStorage
 import com.togger.ui.localstorage.LocalStorageBrowser
 import com.togger.ui.mcp.McpSettingsComponent
@@ -513,6 +515,12 @@ class TgSplitRender(router: TgRouter[FrontendPage], previewConfig: PreviewConfig
         child <-- navigationSelection.navigationSignal,
         elementForSpinner,
         updateBanner.element,
+        DesktopBridge.openStatusRequests --> (_ => router.route(BackendStatusPage)),
+        // both modals need an account, so a tray click while logged out only brings the window forward
+        DesktopBridge.openTeamDailyRequests.sample(loginRepo.authenticatedSignal).filter(_.isDefined) -->
+          (_ => teamDailyHost.open()),
+        DesktopBridge.openSlackerRequests.sample(loginRepo.authenticatedSignal).filter(_.isDefined) -->
+          (_ => slackerHost.open()),
         windowEvents(_.onBeforeUnload).filterWith(updaterStore.busy) --> (_.preventDefault()),
         toastHolder,
         elementForModal,
@@ -554,6 +562,7 @@ class TgSplitRender(router: TgRouter[FrontendPage], previewConfig: PreviewConfig
               case SyncCheckSettingsPage => new SyncCheckSettingsComponent(syncIntervalSettingsStore, toast).element
               case McpSettingsPage       => new McpSettingsComponent().element
               case UpdaterSettingsPage   => new UpdaterComponent(updaterStore).element
+              case DesktopSettingsPage   => new DesktopSettingsComponent(toast).element
               case ShowAllAccountsPage(listParams) =>
                 new ShowAllAccountsComponent(
                   accountManagementService,
