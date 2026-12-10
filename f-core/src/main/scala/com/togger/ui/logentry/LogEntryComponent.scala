@@ -233,6 +233,7 @@ class LogEntryComponent(
                       tgMarkdown.toLaminarDiv(state.text),
                       div(
                         cls("flex justify-end gap-2 mt-2"),
+                        copyButton(state.text),
                         deleteButton,
                         toggleEditButton("Edit", TgIcons.editIcon("w-3 h-3"))
                       )
@@ -248,6 +249,27 @@ class LogEntryComponent(
       }
     )
   )
+
+  /** The small icon button that copies the text of the saved entry; its tooltip confirms it for a moment. */
+  private def copyButton(text: String): HtmlElement = {
+    val copiedFeedbackMillis = 1500
+    val copiedVar = Var(false)
+    button(
+      typ("button"),
+      cls(
+        "text-fg-brand bg-neutral-primary border border-brand hover:bg-brand hover:text-white " +
+          "focus:ring-4 focus:ring-brand-subtle rounded-full w-6 h-6 inline-flex items-center justify-center focus:outline-none"
+      ),
+      aria.label("Copy to clipboard"),
+      title <-- copiedVar.signal.map(copied => if (copied) "Copied to clipboard" else "Copy to clipboard"),
+      TgIcons.copyIcon("w-3 h-3"),
+      onClick.mapToUnit --> { _ =>
+        val _ = dom.window.navigator.clipboard.writeText(text)
+        copiedVar.set(true)
+        val _ = scala.scalajs.js.timers.setTimeout(copiedFeedbackMillis)(copiedVar.set(false))
+      }
+    )
+  }
 
   /** The small icon button that switches an entry between its display and its edit form. */
   private def toggleEditButton(name: String, icon: SvgElement): HtmlElement =
@@ -360,7 +382,7 @@ class LogEntryComponent(
                   .map(_.exists(_.isInstanceOf[ActivePopup.DateOpen])),
                 // stopPropagation keeps this click from reaching CalendarPickerPopup's own outside-click listener,
                 // which mounts (and starts listening) synchronously within this same click when the popup opens
-                onClick.stopPropagation.mapToUnit --> { _ =>
+                onClick.mapToUnit --> { _ =>
                   val closing = activePopupVar.now().contains(ActivePopup.DateOpen(None))
                   activePopupVar.set(if (closing) None else Some(ActivePopup.DateOpen(None)))
                   // opening hands focus to the popup's own input instead (see CalendarPickerPopup's onMountCallback)
