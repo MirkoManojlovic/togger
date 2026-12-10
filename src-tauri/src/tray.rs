@@ -14,15 +14,19 @@ const WINDOW: &str = "main";
 const SYNC_EVENT: &str = "tray-sync";
 
 const SHOW: &str = "show";
-const START: &str = "start";
-const STOP: &str = "stop";
-const RESTART: &str = "restart";
 const SYNC: &str = "sync";
 const QUIT: &str = "quit";
 
 /// Only managed when the tray icon was created: the window must not be hidden without a way to get it back.
+/// The rows of one sidecar that change with its state (the restart row never does).
+struct AppItems {
+    app: App,
+    status: MenuItem<Wry>,
+    toggle: MenuItem<Wry>,
+}
+
 pub struct TrayState {
-    status_item: MenuItem<Wry>,
+    items: Vec<AppItems>,
 }
 
 fn app_name(app: App) -> &'static str {
@@ -32,13 +36,43 @@ fn app_name(app: App) -> &'static str {
     }
 }
 
-/// `▶️ Backend · ⏹️ MCP`: ▶️ runs, ⏹️ is stopped
-pub fn status_label(statuses: &[(App, bool)]) -> String {
-    statuses
-        .iter()
-        .map(|(app, running)| format!("{} {}", if *running { "▶️" } else { "⏹️" }, app_name(*app)))
-        .collect::<Vec<_>>()
-        .join(" · ")
+fn app_id(app: App) -> &'static str {
+    match app {
+        App::Backend => "backend",
+        App::Mcp => "mcp",
+    }
+}
+
+fn icon(running: bool) -> &'static str {
+    if running {
+        "▶️"
+    } else {
+        "⏹️"
+    }
+}
+
+/// `▶️ Backend`: ▶️ runs, ⏹️ is stopped
+pub fn status_label(app: App, running: bool) -> String {
+    format!("{} {}", icon(running), app_name(app))
+}
+
+/// The action of the second row: stops a running app, starts a stopped one. Indented under the state row.
+pub fn toggle_label(running: bool) -> &'static str {
+    if running {
+        "\u{2003}⏹️ Stop"
+    } else {
+        "\u{2003}▶️ Start"
+    }
+}
+
+const RESTART_LABEL: &str = "\u{2003}🔄 Restart";
+
+fn toggle_id(app: App) -> String {
+    format!("{}-toggle", app_id(app))
+}
+
+fn restart_id(app: App) -> String {
+    format!("{}-restart", app_id(app))
 }
 
 /// Whether closing the window hides it: asked for in the settings and only when the tray icon exists.
@@ -62,13 +96,12 @@ pub fn refresh(app: &AppHandle) {
     let Some(state) = app.try_state::<TrayState>() else {
         return;
     };
-    let statuses: Vec<(App, bool)> = app
-        .state::<ProcessManager>()
-        .status()
-        .iter()
-        .map(|s| (s.app, s.running))
-        .collect();
-    let _ = state.status_item.set_text(status_label(&statuses));
+    for status in app.state::<ProcessManager>().status() {
+        if let Some(items) = state.items.iter().find(|i| i.app == status.app) {
+            let _ = items.status.set_text(status_label(status.app, status.running));
+            let _ = items.toggle.set_text(toggle_label(status.running));
+        }
+    }
 }
 
 /// Runs a sidecar action on a thread of its own (they block) and shows the new state afterwards.
@@ -88,31 +121,48 @@ fn run_action(
 fn on_menu_event(app: &AppHandle, id: &str) {
     match id {
         SHOW => show_window(app),
-        START => run_action(app, |manager, app| manager.start_all(app)),
-        STOP => run_action(app, |manager, _| manager.stop_all(true)),
-        RESTART => run_action(app, |manager, app| manager.restart_all(app)),
         SYNC => {
             show_window(app);
             let _ = app.emit_to(WINDOW, SYNC_EVENT, ());
         }
         QUIT => app.exit(0),
-        _ => (),
+        _ => {
+            for sidecar in App::ALL {
+                if id == toggle_id(sidecar) {
+                    // decided when clicked, not from the label: the state may have changed since the last refresh
+                    run_action(app, move |manager, app| {
+                        if manager.status().iter().any(|s| s.app == sidecar && s.running) {
+                            manager.stop(sidecar, true)
+                        } else {
+                            manager.start(app, sidecar)
+                        }
+                    });
+                } else if id == restart_id(sidecar) {
+                    run_action(app, move |manager, app| manager.restart(app, sidecar));
+                }
+            }
+        }
     }
 }
 
 /// Creates the tray icon. A failure only costs the tray (see `hides_on_close`), so the caller logs it and goes on.
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
-    let status_item = MenuItemBuilder::with_id("status", "Backend · MCP: checking...")
-        .enabled(false)
-        .build(app)?;
-    let menu = MenuBuilder::new(app)
-        .text(SHOW, "Show Togger")
-        .separator()
-        .item(&status_item)
-        .text(START, "Start backend")
-        .text(STOP, "Stop backend")
-        .text(RESTART, "Restart backend")
-        .separator()
+    let mut items = Vec::new();
+    let mut builder = MenuBuilder::new(app).text(SHOW, "Show Togger").separator();
+    for sidecar in App::ALL {
+        let status = MenuItemBuilder::with_id(format!("{}-status", app_id(sidecar)), status_label(sidecar, false))
+            .enabled(false)
+            .build(app)?;
+        let toggle = MenuItemBuilder::with_id(toggle_id(sidecar), toggle_label(false)).build(app)?;
+        let restart = MenuItemBuilder::with_id(restart_id(sidecar), RESTART_LABEL).build(app)?;
+        builder = builder.item(&status).item(&toggle).item(&restart).separator();
+        items.push(AppItems {
+            app: sidecar,
+            status,
+            toggle,
+        });
+    }
+    let menu = builder
         .text(SYNC, "Sync now")
         .separator()
         .text(QUIT, "Quit Togger")
@@ -142,7 +192,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         });
     builder.build(app)?;
 
-    app.manage(TrayState { status_item });
+    app.manage(TrayState { items });
     let app = app.clone();
     std::thread::spawn(move || refresh(&app));
     Ok(())
@@ -153,18 +203,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn labels_both_apps_running() {
-        assert_eq!(
-            status_label(&[(App::Backend, true), (App::Mcp, true)]),
-            "▶️ Backend · ▶️ MCP"
-        );
+    fn labels_a_running_app_with_play_and_offers_stop() {
+        assert_eq!(status_label(App::Backend, true), "▶️ Backend");
+        assert!(toggle_label(true).ends_with("⏹️ Stop"));
     }
 
     #[test]
-    fn labels_an_app_that_is_down() {
-        assert_eq!(
-            status_label(&[(App::Backend, true), (App::Mcp, false)]),
-            "▶️ Backend · ⏹️ MCP"
-        );
+    fn labels_a_stopped_app_with_stop_and_offers_start() {
+        assert_eq!(status_label(App::Mcp, false), "⏹️ MCP");
+        assert!(toggle_label(false).ends_with("▶️ Start"));
+    }
+
+    #[test]
+    fn every_app_has_its_own_row_ids() {
+        assert_eq!(toggle_id(App::Backend), "backend-toggle");
+        assert_eq!(restart_id(App::Mcp), "mcp-restart");
     }
 }
