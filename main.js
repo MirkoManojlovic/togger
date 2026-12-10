@@ -5,6 +5,7 @@ import '@linkOutputDir/main.js'
 
 import {open} from '@tauri-apps/plugin-shell';
 import {invoke} from '@tauri-apps/api/core';
+import {listen} from '@tauri-apps/api/event';
 import {check} from '@tauri-apps/plugin-updater';
 import {relaunch} from '@tauri-apps/plugin-process';
 import {open as openDialog} from '@tauri-apps/plugin-dialog';
@@ -39,6 +40,20 @@ if (window.__TAURI_INTERNALS__) {
   window.tgLogs = {
     list: () => invoke('logs_list'),
     read: (name, maxLines) => invoke('logs_read', {name, maxLines: maxLines || null})
+  }
+}
+
+// The Scala.js settings page reads and writes the settings that Rust keeps (settings.rs, closeToTray: closing the window
+// hides it to the tray) through this; both calls answer {closeToTray}. onSync(callback) runs the callback when "Sync now"
+// is chosen in the tray menu (tray.rs) and answers a function that stops listening.
+if (window.__TAURI_INTERNALS__) {
+  window.tgDesktop = {
+    getSettings: () => invoke('desktop_settings_get'),
+    setSettings: (settings) => invoke('desktop_settings_set', {new: settings}),
+    onSync: (callback) => {
+      const unlisten = listen('tray-sync', () => callback())
+      return () => unlisten.then(stop => stop())
+    }
   }
 }
 

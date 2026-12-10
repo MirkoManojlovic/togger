@@ -94,6 +94,7 @@ object TgBreadcrumbTrail {
     case ApexChartDemoPage         => underOrganizations(current("Chart demo"))
     case McpSettingsPage           => underOrganizations(current("MCP"))
     case UpdaterSettingsPage       => underOrganizations(current("Updates"))
+    case DesktopSettingsPage       => underOrganizations(current("Desktop"))
     case ShowAllAccountsPage(_)    => underOrganizations(current("Accounts"))
     case EditAccountPage(_) =>
       underOrganizations(link("Accounts", ShowAllAccountsPage()), current("Edit account"))

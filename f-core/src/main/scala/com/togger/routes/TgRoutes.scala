@@ -315,6 +315,10 @@ class TgRoutes {
         UpdaterSettingsPage,
         root / "settings" / "updates"
       ),
+      Route.static(
+        DesktopSettingsPage,
+        root / "settings" / "desktop"
+      ),
       Route.withQuery[ShowAllAccountsPage, Unit, ListQuery](
         encode = (page: ShowAllAccountsPage) => PatternArgs(path = (), params = listToQuery(page.list)),
         decode = (args: PatternArgs[Unit, ListQuery]) => ShowAllAccountsPage(listFromQuery(args.params)),
