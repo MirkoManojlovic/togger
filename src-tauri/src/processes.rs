@@ -375,6 +375,7 @@ impl ProcessManager {
         std::thread::spawn(move || loop {
             std::thread::sleep(CHECK_INTERVAL);
             handle.state::<ProcessManager>().check_and_heal(&handle);
+            crate::tray::refresh(&handle);
         });
     }
 }

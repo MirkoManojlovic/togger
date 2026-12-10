@@ -1,8 +1,10 @@
 mod logs;
 mod processes;
+mod settings;
+mod tray;
 
 use processes::ProcessManager;
-use tauri::{Manager, RunEvent};
+use tauri::{Manager, RunEvent, WindowEvent};
 
 /// The sidecars only run in an installed app; `tauri dev` serves the web frontend and uses its own backend.
 fn runs_sidecars() -> bool {
@@ -23,8 +25,18 @@ pub fn run() {
             processes::backend_stop,
             processes::backend_restart,
             logs::logs_list,
-            logs::logs_read
+            logs::logs_read,
+            settings::desktop_settings_get,
+            settings::desktop_settings_set
         ])
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if tray::hides_on_close(window.app_handle()) {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
@@ -32,6 +44,10 @@ pub fn run() {
                         .level(log::LevelFilter::Info)
                         .build(),
                 )?;
+            }
+            settings::init(app.handle())?;
+            if let Err(error) = tray::setup(app.handle()) {
+                log::error!("cannot create the tray icon, the window closes the app: {error}");
             }
             if runs_sidecars() {
                 let handle = app.handle().clone();
@@ -45,10 +61,17 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| {
-            if let RunEvent::Exit = event {
-                if runs_sidecars() {
+            match event {
+                RunEvent::Exit if runs_sidecars() => {
                     let _ = app.state::<ProcessManager>().stop_all(true);
                 }
+                // a click on the dock icon brings back a window that was hidden to the tray
+                #[cfg(target_os = "macos")]
+                RunEvent::Reopen {
+                    has_visible_windows: false,
+                    ..
+                } => tray::show_window(app),
+                _ => (),
             }
         });
 }
