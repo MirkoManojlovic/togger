@@ -16,6 +16,7 @@ import com.togger.toast.ToastMessages
 import com.togger.ui.auth._
 import com.togger.ui.components.LogEntryStatusBadgeColor.LogEntryStatusBadgeColorOps
 import com.togger.ui.components._
+import com.togger.ui.components.TgCopiedTooltip
 import com.togger.ui.components.wysiwyg.WYSIWYGTextEditorSplit.WYSIWYGTextEditorSplitSyntax
 import com.togger.ui.components.wysiwyg.WYSIWYGTriggerEvent
 import com.togger.ui.modal.ModalFactory
@@ -250,24 +251,22 @@ class LogEntryComponent(
     )
   )
 
-  /** The small icon button that copies the text of the saved entry; its tooltip confirms it for a moment. */
+  /** The small icon button that copies the text of the saved entry; a bubble above it confirms the copy. */
   private def copyButton(text: String): HtmlElement = {
-    val copiedFeedbackMillis = 1500
     val copiedVar = Var(false)
-    button(
-      typ("button"),
-      cls(
-        "text-fg-brand bg-neutral-primary border border-brand hover:bg-brand hover:text-white " +
-          "focus:ring-4 focus:ring-brand-subtle rounded-full w-6 h-6 inline-flex items-center justify-center focus:outline-none"
-      ),
-      aria.label("Copy to clipboard"),
-      title <-- copiedVar.signal.map(copied => if (copied) "Copied to clipboard" else "Copy to clipboard"),
-      TgIcons.copyIcon("w-3 h-3"),
-      onClick.mapToUnit --> { _ =>
-        val _ = dom.window.navigator.clipboard.writeText(text)
-        copiedVar.set(true)
-        val _ = scala.scalajs.js.timers.setTimeout(copiedFeedbackMillis)(copiedVar.set(false))
-      }
+    TgCopiedTooltip.wrap(
+      copiedVar,
+      button(
+        typ("button"),
+        cls(
+          "text-fg-brand bg-neutral-primary border border-brand hover:bg-brand hover:text-white " +
+            "focus:ring-4 focus:ring-brand-subtle rounded-full w-6 h-6 inline-flex items-center justify-center focus:outline-none"
+        ),
+        aria.label("Copy to clipboard"),
+        title("Copy to clipboard"),
+        TgIcons.copyIcon("w-3 h-3"),
+        onClick.mapToUnit --> (_ => TgCopiedTooltip.copy(text, copiedVar))
+      )
     )
   }
 
