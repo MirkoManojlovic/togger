@@ -16,7 +16,6 @@ import com.togger.toast.ToastMessages
 import com.togger.ui.auth._
 import com.togger.ui.components.LogEntryStatusBadgeColor.LogEntryStatusBadgeColorOps
 import com.togger.ui.components._
-import com.togger.ui.components.TgCopiedTooltip
 import com.togger.ui.components.wysiwyg.WYSIWYGTextEditorSplit.WYSIWYGTextEditorSplitSyntax
 import com.togger.ui.components.wysiwyg.WYSIWYGTriggerEvent
 import com.togger.ui.modal.ModalFactory

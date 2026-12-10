@@ -5,8 +5,8 @@ import org.scalajs.dom
 
 import scala.scalajs.js
 
-/** The small "Copied to clipboard" bubble above a copy button. [[wrap]] puts a button into a relative box and the bubble
-  * above it, shown for a moment after [[copy]] wrote the text.
+/** The small "Copied to clipboard" bubble above a copy button. [[wrap]] puts a button into a relative box and the
+  * bubble above it, shown for a moment after [[copy]] wrote the text.
   */
 object TgCopiedTooltip {
 
