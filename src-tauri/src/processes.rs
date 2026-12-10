@@ -315,6 +315,11 @@ impl ProcessManager {
         mcp.and(self.stop(App::Backend, by_user))
     }
 
+    /// Only whether each app answers its health check: cheap enough for the tray to ask every few seconds.
+    pub fn running(&self) -> Vec<(App, bool)> {
+        App::ALL.iter().map(|app| (*app, check_health(*app).is_some())).collect()
+    }
+
     pub fn status(&self) -> Vec<AppStatus> {
         App::ALL.iter().map(|app| self.status_of(*app)).collect()
     }
@@ -375,7 +380,6 @@ impl ProcessManager {
         std::thread::spawn(move || loop {
             std::thread::sleep(CHECK_INTERVAL);
             handle.state::<ProcessManager>().check_and_heal(&handle);
-            crate::tray::refresh(&handle);
         });
     }
 }

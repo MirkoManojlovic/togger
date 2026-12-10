@@ -214,7 +214,7 @@ not readable); `logs_read` accepts only those two kinds and returns the last N l
 
 **Tray icon and close-to-tray (desktop):** `src-tauri/src/tray.rs` creates the tray icon (macOS template image
 `icons/tray.png`, black on transparent) with the menu Show Togger, one block of rows per sidecar (the state `▶️ Backend`/`⏹️ MCP`, then `⏹️ Stop` or `▶️ Start` and `🔄 Restart`; each acts on that sidecar only
-through `ProcessManager`, the labels are refreshed by the 60 s monitor and after each tray action), Sync now and Quit. Quit exits through `RunEvent::Exit`, which stops the sidecars.
+through `ProcessManager`, the labels are refreshed by the tray itself every 5 s (a health check, independent of the sidecar monitor, which does not run in debug builds) and after each tray action), Sync now and Quit. Quit exits through `RunEvent::Exit`, which stops the sidecars.
 The setting `closeToTray` (default on) lives in Rust (`settings.rs`, `settings.json` in the app config dir, commands
 `desktop_settings_get`/`desktop_settings_set`) because the close handler needs it before the webview has loaded; the
 window is only hidden when it is on **and** the tray icon was created (`TrayState` is managed only on success), and a click

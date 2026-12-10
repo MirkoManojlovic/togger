@@ -1,6 +1,10 @@
 //! The tray icon of the desktop app: shows the window, the state of the sidecars, their start/stop/restart, the sync and
 //! quit. With the setting `close_to_tray` the close button of the window hides it here instead of quitting.
 
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::time::Duration;
+
 use tauri::image::Image;
 use tauri::menu::{MenuBuilder, MenuItem, MenuItemBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -10,6 +14,7 @@ use crate::processes::{App, ProcessManager};
 use crate::settings::DesktopSettings;
 
 const WINDOW: &str = "main";
+const REFRESH_INTERVAL: Duration = Duration::from_secs(5);
 /// The event the frontend listens to (`window.tgTray.onSync` in main.js) to run the sync of the navbar button.
 const SYNC_EVENT: &str = "tray-sync";
 
@@ -27,6 +32,8 @@ struct AppItems {
 
 pub struct TrayState {
     items: Vec<AppItems>,
+    /// What the menu shows now, so a refresh only touches the items that changed.
+    shown: Mutex<HashMap<App, bool>>,
 }
 
 fn app_name(app: App) -> &'static str {
@@ -96,12 +103,24 @@ pub fn refresh(app: &AppHandle) {
     let Some(state) = app.try_state::<TrayState>() else {
         return;
     };
-    for status in app.state::<ProcessManager>().status() {
-        if let Some(items) = state.items.iter().find(|i| i.app == status.app) {
-            let _ = items.status.set_text(status_label(status.app, status.running));
-            let _ = items.toggle.set_text(toggle_label(status.running));
+    for (sidecar, running) in app.state::<ProcessManager>().running() {
+        if let Some(items) = state.items.iter().find(|i| i.app == sidecar) {
+            let mut shown = state.shown.lock().unwrap_or_else(|e| e.into_inner());
+            if shown.insert(sidecar, running) != Some(running) {
+                let _ = items.status.set_text(status_label(sidecar, running));
+                let _ = items.toggle.set_text(toggle_label(running));
+            }
         }
     }
+}
+
+/// The menu is not told when it opens, so the state is read every few seconds. Independent of the monitor of the
+/// sidecars, which does not run in a debug build and only checks every minute.
+fn start_refresh_loop(app: AppHandle) {
+    std::thread::spawn(move || loop {
+        refresh(&app);
+        std::thread::sleep(REFRESH_INTERVAL);
+    });
 }
 
 /// Runs a sidecar action on a thread of its own (they block) and shows the new state afterwards.
@@ -192,9 +211,12 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         });
     builder.build(app)?;
 
-    app.manage(TrayState { items });
+    app.manage(TrayState {
+        items,
+        shown: Mutex::new(HashMap::new()),
+    });
     let app = app.clone();
-    std::thread::spawn(move || refresh(&app));
+    start_refresh_loop(app);
     Ok(())
 }
 
