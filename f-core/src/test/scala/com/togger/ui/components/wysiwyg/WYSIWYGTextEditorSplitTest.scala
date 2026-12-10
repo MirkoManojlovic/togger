@@ -257,7 +257,7 @@ class WYSIWYGTextEditorSplitTest extends AsyncJsWordSpec {
       }
     }
 
-    "carry every formatting button the toolbar promises, in order" in { _ =>
+    "carry every button the toolbar promises, in order" in { _ =>
       mounted("text") { view =>
         val labels = view.editor.querySelectorAll("button[title]").map(_.getAttribute("title")).toSeq
 
@@ -273,7 +273,8 @@ class WYSIWYGTextEditorSplitTest extends AsyncJsWordSpec {
             "Link",
             "Numbered list",
             "Bullet list",
-            "Task list"
+            "Task list",
+            "Copy to clipboard"
           )
         )
       }

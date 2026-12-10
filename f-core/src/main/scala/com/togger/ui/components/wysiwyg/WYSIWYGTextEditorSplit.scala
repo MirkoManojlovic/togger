@@ -9,6 +9,7 @@ import com.togger.markdown.TgMarkdownStyles
 import com.togger.markdown.TgMarkdownTasks
 import com.togger.ui.auth.TgHtmlTypes.HtmlButton
 import com.togger.ui.auth.TgHtmlTypes.HtmlDiv
+import com.togger.ui.components.TgCopiedTooltip
 import com.togger.ui.organization.TgIcons
 import com.togger.util.FrontendMacros.SelectAndUpdate
 import io.github.edadma.markdown.MarkdownConfig
@@ -112,6 +113,7 @@ case class WYSIWYGTextEditorSplit(
   private val stackedVar = Var(false)
   private val activePaneVar = Var[SplitPane](SplitPane.Source)
   private val activeMarksVar = Var(Set.empty[String])
+  private val copiedVar = Var(false)
   private val caretVar = Var(0)
   private val dismissedTriggerStartVar = Var(Option.empty[Int])
 
@@ -293,7 +295,25 @@ case class WYSIWYGTextEditorSplit(
         WYSIWYGMarkdownCommands.toggleList(_, ordered = true)
       ),
       toolbarButton("Bullet list", "ul", TgIcons.listIcon, WYSIWYGMarkdownCommands.toggleList(_, ordered = false)),
-      toolbarButton("Task list", "task", TgIcons.taskListIcon, WYSIWYGMarkdownCommands.toggleTaskList)
+      toolbarButton("Task list", "task", TgIcons.taskListIcon, WYSIWYGMarkdownCommands.toggleTaskList),
+      div(cls(WYSIWYGTextEditorStyles.toolbarSeparator)),
+      copyButton
+    )
+
+  /** Copies the whole text of the editor, the markdown source, whatever the selection is. */
+  private def copyButton: HtmlElement =
+    TgCopiedTooltip.wrap(
+      copiedVar,
+      button(
+        `type`("button"),
+        L.title("Copy to clipboard"),
+        aria.label("Copy to clipboard"),
+        cls(WYSIWYGTextEditorStyles.toolbarButton),
+        cls(WYSIWYGTextEditorStyles.toolbarButtonActive) <-- copiedVar.signal,
+        TgIcons.copyIcon(WYSIWYGTextEditorStyles.toolbarIcon),
+        onMouseDown.preventDefault --> Observer[dom.MouseEvent](_ => ()),
+        onClick.preventDefault.mapToUnit --> Observer[Unit](_ => TgCopiedTooltip.copy(sourceVar.now(), copiedVar))
+      )
     )
 
   /** `onMouseDown.preventDefault` keeps the textarea focused: a button taking focus would collapse the selection the
