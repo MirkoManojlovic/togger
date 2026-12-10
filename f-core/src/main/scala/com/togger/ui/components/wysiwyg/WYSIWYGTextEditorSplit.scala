@@ -112,6 +112,7 @@ case class WYSIWYGTextEditorSplit(
   private val stackedVar = Var(false)
   private val activePaneVar = Var[SplitPane](SplitPane.Source)
   private val activeMarksVar = Var(Set.empty[String])
+  private val copiedVar = Var(false)
   private val caretVar = Var(0)
   private val dismissedTriggerStartVar = Var(Option.empty[Int])
 
@@ -293,8 +294,29 @@ case class WYSIWYGTextEditorSplit(
         WYSIWYGMarkdownCommands.toggleList(_, ordered = true)
       ),
       toolbarButton("Bullet list", "ul", TgIcons.listIcon, WYSIWYGMarkdownCommands.toggleList(_, ordered = false)),
-      toolbarButton("Task list", "task", TgIcons.taskListIcon, WYSIWYGMarkdownCommands.toggleTaskList)
+      toolbarButton("Task list", "task", TgIcons.taskListIcon, WYSIWYGMarkdownCommands.toggleTaskList),
+      div(cls(WYSIWYGTextEditorStyles.toolbarSeparator)),
+      copyButton
     )
+
+  /** Copies the whole text of the editor, the markdown source, whatever the selection is. */
+  private def copyButton: HtmlButton =
+    button(
+      `type`("button"),
+      L.title <-- copiedVar.signal.map(copied => if (copied) "Copied to clipboard" else "Copy to clipboard"),
+      aria.label("Copy to clipboard"),
+      cls(WYSIWYGTextEditorStyles.toolbarButton),
+      cls(WYSIWYGTextEditorStyles.toolbarButtonActive) <-- copiedVar.signal,
+      TgIcons.copyIcon(WYSIWYGTextEditorStyles.toolbarIcon),
+      onMouseDown.preventDefault --> Observer[dom.MouseEvent](_ => ()),
+      onClick.preventDefault.mapToUnit --> Observer[Unit](_ => copyToClipboard())
+    )
+
+  private def copyToClipboard(): Unit = {
+    val _ = dom.window.navigator.clipboard.writeText(sourceVar.now())
+    copiedVar.set(true)
+    val _ = js.timers.setTimeout(WYSIWYGTextEditorSplit.CopiedFeedbackMillis)(copiedVar.set(false))
+  }
 
   /** `onMouseDown.preventDefault` keeps the textarea focused: a button taking focus would collapse the selection the
     * command is about to act on.
@@ -480,6 +502,8 @@ case class WYSIWYGTextEditorSplit(
 }
 
 object WYSIWYGTextEditorSplit {
+  private val CopiedFeedbackMillis = 1500
+
 
   /** Builds an editor from a form `Var` the way `TgTextArea`, `TgInput` and `TgSelect` are built, so a field using it
     * reads like the ones around it.
