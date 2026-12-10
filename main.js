@@ -44,16 +44,20 @@ if (window.__TAURI_INTERNALS__) {
 }
 
 // The Scala.js settings page reads and writes the settings that Rust keeps (settings.rs, closeToTray: closing the window
-// hides it to the tray) through this; both calls answer {closeToTray}. onSync(callback) runs the callback when "Sync now"
-// is chosen in the tray menu (tray.rs) and answers a function that stops listening.
+// hides it to the tray) through this; both calls answer {closeToTray}. onSync(callback) and onOpenStatus(callback) run the
+// callback when "Sync now" or "Backend status" is chosen in the tray menu (tray.rs); both answer a function that stops
+// listening.
+const onTrayEvent = (event, callback) => {
+  const unlisten = listen(event, () => callback())
+  return () => unlisten.then(stop => stop())
+}
+
 if (window.__TAURI_INTERNALS__) {
   window.tgDesktop = {
     getSettings: () => invoke('desktop_settings_get'),
     setSettings: (settings) => invoke('desktop_settings_set', {new: settings}),
-    onSync: (callback) => {
-      const unlisten = listen('tray-sync', () => callback())
-      return () => unlisten.then(stop => stop())
-    }
+    onSync: (callback) => onTrayEvent('tray-sync', callback),
+    onOpenStatus: (callback) => onTrayEvent('tray-open-status', callback)
   }
 }
 

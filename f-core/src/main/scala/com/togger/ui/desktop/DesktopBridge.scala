@@ -29,14 +29,26 @@ object DesktopBridge {
     }
 
   /** One event each time "Sync now" is chosen in the tray menu; empty without the Tauri app. */
-  val syncRequests: EventStream[Unit] =
+  val syncRequests: EventStream[Unit] = trayEvents("onSync")
+
+  /** One event each time "Backend status" is chosen in the tray menu; empty without the Tauri app. */
+  val openStatusRequests: EventStream[Unit] = trayEvents("onOpenStatus")
+
+  /** `subscribe` is a function of the bridge that takes the callback and answers the function that stops listening. */
+  private def trayEvents(subscribe: String): EventStream[Unit] =
     bridge.fold[EventStream[Unit]](EventStream.empty) { bridge =>
+      var unsubscribe: Option[js.Function0[js.Any]] = None
       EventStream.fromCustomSource[Unit](
-        start = (fireEvent, _, _, _) => {
-          val stop = bridge.onSync((() => fireEvent(())): js.Function0[Unit]).asInstanceOf[js.Function0[js.Any]]
-          stop
-        },
-        stop = stop => stop.asInstanceOf[js.Function0[js.Any]]()
+        start = (fireEvent, _, _, _) =>
+          unsubscribe = Some(
+            bridge
+              .applyDynamic(subscribe)((() => fireEvent(())): js.Function0[Unit])
+              .asInstanceOf[js.Function0[js.Any]]
+          ),
+        stop = _ => {
+          unsubscribe.foreach(_())
+          unsubscribe = None
+        }
       )
     }
 

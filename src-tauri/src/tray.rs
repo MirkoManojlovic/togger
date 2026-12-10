@@ -17,8 +17,11 @@ const WINDOW: &str = "main";
 const REFRESH_INTERVAL: Duration = Duration::from_secs(5);
 /// The event the frontend listens to (`window.tgTray.onSync` in main.js) to run the sync of the navbar button.
 const SYNC_EVENT: &str = "tray-sync";
+/// The event that makes the frontend open the Backend status page (`window.tgDesktop.onOpenStatus`).
+const STATUS_PAGE_EVENT: &str = "tray-open-status";
 
 const SHOW: &str = "show";
+const STATUS_PAGE: &str = "status-page";
 const SYNC: &str = "sync";
 const QUIT: &str = "quit";
 
@@ -140,6 +143,10 @@ fn run_action(
 fn on_menu_event(app: &AppHandle, id: &str) {
     match id {
         SHOW => show_window(app),
+        STATUS_PAGE => {
+            show_window(app);
+            let _ = app.emit_to(WINDOW, STATUS_PAGE_EVENT, ());
+        }
         SYNC => {
             show_window(app);
             let _ = app.emit_to(WINDOW, SYNC_EVENT, ());
@@ -182,6 +189,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         });
     }
     let menu = builder
+        .text(STATUS_PAGE, "Backend status")
         .text(SYNC, "Sync now")
         .separator()
         .text(QUIT, "Quit Togger")

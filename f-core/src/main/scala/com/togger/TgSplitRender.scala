@@ -46,6 +46,7 @@ import com.togger.ui.contributions.ContributionsFeServicePreview
 import com.togger.ui.dataexportconfig._
 import com.togger.ui.dataexportstatus._
 import com.togger.ui.dataimportconfig._
+import com.togger.ui.desktop.DesktopBridge
 import com.togger.ui.desktop.DesktopSettingsComponent
 import com.togger.ui.localstorage.LocalStorage
 import com.togger.ui.localstorage.LocalStorageBrowser
@@ -514,6 +515,7 @@ class TgSplitRender(router: TgRouter[FrontendPage], previewConfig: PreviewConfig
         child <-- navigationSelection.navigationSignal,
         elementForSpinner,
         updateBanner.element,
+        DesktopBridge.openStatusRequests --> (_ => router.route(BackendStatusPage)),
         windowEvents(_.onBeforeUnload).filterWith(updaterStore.busy) --> (_.preventDefault()),
         toastHolder,
         elementForModal,
