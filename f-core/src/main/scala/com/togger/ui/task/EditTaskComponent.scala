@@ -21,6 +21,7 @@ import com.togger.ui.auth.TgInputType
 import com.togger.ui.components.TaskStatusBadgeColor.TaskStatusBadgeColorOps
 import com.togger.ui.components._
 import com.togger.ui.components.wysiwyg.WYSIWYGTextEditorSplit.WYSIWYGTextEditorSplitSyntax
+import com.togger.ui.localstorage.LocalStorage
 import com.togger.ui.logentry.LogEntryComponent
 import com.togger.ui.logentry.LogEntryForm
 import com.togger.ui.milestone.MilestoneFeService
@@ -34,7 +35,6 @@ import com.togger.ui.modal.PlainTextModalMessage
 import com.togger.ui.project.ProjectService
 import com.togger.ui.slacker.SlackerMissingDays
 import com.togger.ui.slacker.SlackerScope
-import com.togger.ui.localstorage.LocalStorage
 import com.togger.ui.spinner.SpinnerService
 import com.togger.ui.task.bulk.BulkTask
 import com.togger.ui.toast.Toast

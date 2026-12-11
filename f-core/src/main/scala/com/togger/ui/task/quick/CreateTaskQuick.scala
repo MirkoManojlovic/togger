@@ -22,6 +22,7 @@ import com.togger.ui.components.TaskPriorityBadgeColor.TaskPriorityBadgeColorOps
 import com.togger.ui.components.TaskStatusBadgeColor.TaskStatusBadgeColorOps
 import com.togger.ui.components._
 import com.togger.ui.components.wysiwyg.WYSIWYGTextEditorSplit.WYSIWYGTextEditorSplitSyntax
+import com.togger.ui.localstorage.LocalStorage
 import com.togger.ui.milestone.MilestoneFeService
 import com.togger.ui.milestone.MilestoneStepFeService
 import com.togger.ui.milestone.MilestoneStepLabels
@@ -31,7 +32,6 @@ import com.togger.ui.modal.PlainTextModalMessage
 import com.togger.ui.organization.OrganizationServiceFe
 import com.togger.ui.organization.TgIcons
 import com.togger.ui.project.ProjectService
-import com.togger.ui.localstorage.LocalStorage
 import com.togger.ui.spinner.SpinnerService
 import com.togger.ui.task.DateEmoji
 import com.togger.ui.task._
