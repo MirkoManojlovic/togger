@@ -32,6 +32,85 @@ class DaySelectionTest extends AnyWordSpec with Matchers {
     }
   }
 
+  "DaySelection.clickRange" should {
+    def range(from: Int, to: Int, selectable: LocalDate => Boolean = anyDay): DaySelection =
+      DaySelection().clickRange(day(from), selectable).clickRange(day(to), selectable)
+
+    "mark the start on the first click without picking it" in {
+      val started = DaySelection().clickRange(day(1), anyDay)
+      started.anchor shouldBe Some(day(1))
+      started.isEmpty shouldBe true
+      started.rangeHint shouldBe "Click the last day"
+    }
+
+    "pick every day from the start to the end, both included" in {
+      val picked = range(1, 3)
+      picked.picked shouldBe Set(day(1), day(2), day(3))
+      picked.anchor shouldBe None
+      picked.rangeHint shouldBe "Click the first day"
+    }
+
+    "accept an end before the start" in {
+      range(3, 1).picked shouldBe Set(day(1), day(2), day(3))
+    }
+
+    "pick one day when it is both ends" in {
+      range(2, 2).picked shouldBe Set(day(2))
+    }
+
+    "skip the days inside that are not selectable" in {
+      range(1, 4, _ != day(2)).picked shouldBe Set(day(1), day(3), day(4))
+    }
+
+    "ignore a day that is not selectable as either end" in {
+      val selectable: LocalDate => Boolean = _ != day(2)
+      DaySelection().clickRange(day(2), selectable) shouldBe DaySelection()
+      val started = DaySelection().clickRange(day(1), selectable)
+      started.clickRange(day(2), selectable) shouldBe started
+    }
+
+    "add to the days already picked" in {
+      DaySelection(Set(day(9))).clickRange(day(1), anyDay).clickRange(day(2), anyDay).picked shouldBe
+        Set(day(1), day(2), day(9))
+    }
+
+    "keep the oldest days of the range up to the maximum" in {
+      val started = DaySelection(Set(day(9)), maxPicked = 3).clickRange(day(5), anyDay)
+      started.clickRange(day(1), anyDay).picked shouldBe Set(day(1), day(2), day(9))
+    }
+
+    "lose the start on dropAnchor, clear and replaceWith" in {
+      val started = DaySelection().clickRange(day(1), anyDay)
+      started.dropAnchor.anchor shouldBe None
+      started.clear.anchor shouldBe None
+      started.replaceWith(List(day(2)), anyDay).anchor shouldBe None
+    }
+  }
+
+  "DaySelection.click" should {
+    "toggle a day, or take it as an end of a range" in {
+      DaySelection().click(day(1), range = false, anyDay).picked shouldBe Set(day(1))
+      DaySelection().click(day(1), range = true, anyDay).anchor shouldBe Some(day(1))
+    }
+  }
+
+  "DaySelectionState" should {
+    "pick a range after switching to ranges and drop its start on switching back" in {
+      val state = DaySelectionState(selectable = () => anyDay)
+      state.setRange(true)
+      state.click(day(1))
+      state.setRange(false)
+      state.selectionVar.now().anchor shouldBe None
+      state.setRange(true)
+      state.click(day(1))
+      state.click(day(2))
+      state.selectionVar.now().picked shouldBe Set(day(1), day(2))
+      state.turnOff()
+      state.rangeVar.now() shouldBe false
+      state.selectionVar.now().isEmpty shouldBe true
+    }
+  }
+
   "DaySelection.replaceWith" should {
     "pick exactly the selectable days up to the maximum" in {
       DaySelection(Set(day(9))).replaceWith(List(day(1), day(2), day(3)), _ != day(2)).picked shouldBe

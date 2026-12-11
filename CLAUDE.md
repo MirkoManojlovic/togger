@@ -305,12 +305,15 @@ constructor. On the create form the date badge (and the `@` trigger) opens `Mult
 (`ui/components`) instead of the single date picker: several days are toggled, work days, taken days and days outside the
 task are disabled as before, and the badge shows "+N" for the extra days. `LogEntryComponent.datesSummary` is a note
 ("This log entry will be added to N days"); more than one day saves through the bulk endpoint, `selectedDatesVar` holds
-the days and the form date is the earliest. Editing an entry keeps the single picker. Texts live in `LogEntryMoreDays`.
+the days and the form date is the earliest. The popup's "Pick days | Range" switch (`TwoWaySwitch.dayRange`) makes two
+clicks add every free day between them (`DaySelection.clickRange`: either order, added to the days already picked, days
+that cannot be picked are skipped and cannot be an end). Editing an entry keeps the single picker. Texts live in `LogEntryMoreDays`.
 
 **Repeating an entry on several days in Slacker and Team Daily:** under the tiny calendar (`LogEntryCalendarComponent`
 with a `DaySelectionState`) `DaySelectionPanel` has a "View | Select days" segmented control (back to "View" drops the picked days; the calendar gets an outline while selecting), quick picks (`DaySelectionChips`: rest of the
 week, next 5 days, all remaining days, Team Daily adds "Until the due date") and Apply. In select mode a click only picks
-or drops a selectable day (`DaySelection`); Apply copies the draft of the current day onto the picked days as ordinary
+or drops a selectable day (`DaySelection`), or with "Range" chosen (`DaySelectionState.rangeVar`) gives one end of a range
+as in the create form; Apply copies the draft of the current day onto the picked days as ordinary
 per-day drafts (`SlackerPlan.applyTo`, `TeamDailyPlan.applyTo`), which the existing submit saves one request per entry.
 Rules: a day that has a draft or a saved entry is never selectable and never overwritten, Apply needs a draft on the
 current day. Slacker can copy to its other missing days; Team Daily to the upcoming work days

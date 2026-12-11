@@ -23,7 +23,8 @@ import java.time.LocalDate
   * they fall in the days shown.
   *
   * With a `daySelection`, a click on a cell of the mini grid picks that day (or takes it back) while the select mode is
-  * on, if the day is selectable, and does nothing otherwise; outside the mode the clicks work as described above.
+  * on, if the day is selectable, and does nothing otherwise (picking ranges, a click gives one end of a range); outside
+  * the mode the clicks work as described above.
   */
 class LogEntryCalendarComponent(
   logEntries: Seq[LogEntryDto],
@@ -168,7 +169,7 @@ class LogEntryCalendarComponent(
       onClick.compose(_.withCurrentValueOf(pendingStatuses)) --> { case (_, pending) =>
         daySelection.filter(_.modeVar.now()) match {
           case Some(selection) =>
-            selection.selectionVar.update(_.toggle(day, selection.selectable()))
+            selection.click(day)
           case None =>
             onMissingDayClick
               .filter(_ => entries.isEmpty && (pending.contains(day) || extraDays.contains(day))) match {
@@ -180,6 +181,7 @@ class LogEntryCalendarComponent(
       daySelection.map(selection =>
         cls <-- selection.modeVar.signal.combineWith(selection.selectionVar.signal).map { case (selecting, picked) =>
           if (picked.picked.contains(day)) "bg-brand-soft! ring-2 ring-brand"
+          else if (picked.anchor.contains(day)) "ring-2 ring-brand"
           else if (selecting && !selection.selectable()(day)) "opacity-40 cursor-not-allowed!"
           else ""
         }
