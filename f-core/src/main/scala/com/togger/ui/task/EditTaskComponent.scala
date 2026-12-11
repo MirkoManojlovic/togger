@@ -126,31 +126,52 @@ class EditTaskComponent(
 
   private def draftOfferNote(draft: String): HtmlElement = {
     val buttonCls = "font-medium leading-5 rounded-base text-xs px-3 py-1 border border-warning-subtle"
+    val expanded = Var(false)
+    val (shortLines, hidden) = TaskDescriptionDraftStore.excerpt(draft)
+    val allLines = draft.linesIterator.toSeq
     div(
-      cls("flex items-center gap-2 px-3 py-2 text-xs text-fg-warning bg-warning-soft border-b border-warning-subtle"),
-      span(cls("grow"), "An unsaved description from an earlier edit was found."),
-      button(
-        typ("button"),
-        cls(buttonCls, "hover:bg-warning-medium"),
-        "Discard",
-        onClick --> Observer[Any] { _ =>
-          modalFactory.plainModal(
-            message = PlainTextModalMessage("Discard the unsaved description?"),
-            title = "Discard description",
-            variant = PlainModalVariant.Danger,
-            confirmButtonMsg = "Discard",
-            cancelButtonMsg = "Keep"
-          ) { close =>
-            close()
-            discardDraft()
+      cls("text-xs text-fg-warning bg-warning-soft border-b border-warning-subtle"),
+      div(
+        cls("flex items-center gap-2 px-3 py-2"),
+        span(cls("grow"), "An unsaved description from an earlier edit was found."),
+        button(
+          typ("button"),
+          cls(buttonCls, "hover:bg-warning-medium"),
+          "Discard",
+          onClick --> Observer[Any] { _ =>
+            modalFactory.plainModal(
+              message = PlainTextModalMessage("Discard the unsaved description?"),
+              title = "Discard description",
+              variant = PlainModalVariant.Danger,
+              confirmButtonMsg = "Discard",
+              cancelButtonMsg = "Keep"
+            ) { close =>
+              close()
+              discardDraft()
+            }
           }
-        }
+        ),
+        button(
+          typ("button"),
+          cls(buttonCls, "bg-warning-medium font-semibold hover:brightness-110"),
+          "Restore",
+          onClick.mapTo(draft) --> Observer[String](restoreDraft)
+        )
       ),
-      button(
-        typ("button"),
-        cls(buttonCls, "bg-warning-medium font-semibold hover:brightness-110"),
-        "Restore",
-        onClick.mapTo(draft) --> Observer[String](restoreDraft)
+      div(
+        cls("px-3 pb-2"),
+        div(
+          cls("border-s-2 border-warning-subtle ps-2 font-mono whitespace-pre-wrap break-words"),
+          child.text <-- expanded.signal.map(open => (if (open) allLines else shortLines).mkString("\n"))
+        ),
+        if (hidden > 0)
+          button(
+            typ("button"),
+            cls("mt-1 underline"),
+            child.text <-- expanded.signal.map(open => if (open) "Show less" else s"Show all ${allLines.size} lines"),
+            onClick --> Observer[Any](_ => expanded.update(!_))
+          )
+        else emptyNode
       )
     )
   }
