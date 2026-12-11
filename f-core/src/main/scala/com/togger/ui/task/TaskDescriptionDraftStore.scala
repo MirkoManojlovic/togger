@@ -45,6 +45,14 @@ object TaskDescriptionDraftStore {
   /** A stored text is only worth offering when it differs from what the task has now. */
   def offered(draft: Option[String], saved: String): Option[String] = draft.filter(_ != saved)
 
+  val ExcerptLines = 3
+
+  /** The first lines of a draft and how many more there are, for the short look at it before it is restored. */
+  def excerpt(draft: String, maxLines: Int = ExcerptLines): (Seq[String], Int) = {
+    val lines = draft.linesIterator.toSeq
+    (lines.take(maxLines), (lines.size - maxLines).max(0))
+  }
+
   /** Bumped when the stored shape changes in a way old drafts can't be read, which then makes them disappear. */
   val Version = 1
 

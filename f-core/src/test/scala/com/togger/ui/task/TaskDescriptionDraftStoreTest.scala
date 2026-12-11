@@ -69,5 +69,11 @@ class TaskDescriptionDraftStoreTest extends AnyWordSpec with Matchers {
       offered(Some("same"), "same") shouldBe None
       offered(None, "old") shouldBe None
     }
+
+    "cut a draft to its first lines and count the rest" in {
+      excerpt("a\nb\nc\nd\ne") shouldBe (Seq("a", "b", "c"), 2)
+      excerpt("a\nb") shouldBe (Seq("a", "b"), 0)
+      excerpt("") shouldBe (Seq.empty, 0)
+    }
   }
 }
