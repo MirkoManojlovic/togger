@@ -321,6 +321,15 @@ current day. Slacker can copy to its other missing days; Team Daily to the upcom
 (today plus the days given a draft) and only a draft for the day of the saved `todayEntry` is an update. The calendar (and
 so the panel) only exists when the task already has a log entry.
 
+**Task description drafts:** the description editor text of the create task page, the edit task page and the quick create
+modal is saved to localStorage by `TaskDescriptionDraftStore` (`ui/task`, key `tg-task-description-draft-<scope>-<account>[-<id>]`,
+scopes create (id = project), edit (id = task), quick (no id, one per account)); only the description, through the shared
+(build-id prefixed) `LocalStorage`. The save runs on every description change and on unmount (`WYSIWYGTextEditorSplit.flush`
+first, because the editor debounces its output by 300 ms). A restored text is not the applied template body, so label
+templates never replace it. Create and quick clear the draft after the task is created; closing the quick modal keeps it. Edit
+offers a stored draft that differs from the saved description with a Restore / Discard (confirmed) note and saves nothing
+until it is answered; the draft is cleared on a successful update or when the text equals the saved one.
+
 **Task labels in the export/import:** a task file carries `labelsAssignedAt` (newest assignment time; a task update
 rewrites all assignments at once) and the import replaces the labels of a task by the set of the newer side, so a swapped
 label is not added next to the old one. A tree without the time (old) only adds. Clearing all labels leaves no time, so

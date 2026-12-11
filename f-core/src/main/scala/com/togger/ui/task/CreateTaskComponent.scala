@@ -22,6 +22,7 @@ import com.togger.ui.components.MultiSelectItem
 import com.togger.ui.components.TaskLabelBadgeColor.TaskLabelBadgeColorOps
 import com.togger.ui.components.TaskStatusBadgeColor.TaskStatusBadgeColorOps
 import com.togger.ui.components.wysiwyg.WYSIWYGTextEditorSplit.WYSIWYGTextEditorSplitSyntax
+import com.togger.ui.localstorage.LocalStorage
 import com.togger.ui.milestone.MilestoneFeService
 import com.togger.ui.milestone.MilestoneStepFeService
 import com.togger.ui.milestone.MilestoneStepLabels
@@ -89,11 +90,24 @@ class CreateTaskComponent(
   projectService: ProjectService,
   projectId: UUID,
   router: TgRouter[FrontendPage],
+  localStorage: LocalStorage,
   val toast: Toast
 )(implicit ioRuntime: IORuntime)
     extends ToastMessages {
 
-  val formState = Var(CreateTaskForm())
+  /** The description typed so far, saved as it changes so closing the page or a refresh doesn't lose it. */
+  private val draftStore = accountService.get.map(account =>
+    new TaskDescriptionDraftStore(localStorage, account.id, TaskDescriptionDraftStore.CreateScope, Some(projectId))
+  )
+
+  /** A restored text is not the applied template body, so a label's template never replaces it. */
+  val formState = Var(CreateTaskForm(description = draftStore.flatMap(_.load()).getOrElse("")))
+
+  /** Off once the task is created, so a save still waiting can't bring the draft back. */
+  private val persisting = Var(true)
+
+  private def saveDraft(): Unit =
+    if (persisting.now()) draftStore.foreach(_.save(formState.now().description))
 
   private val badges = new TaskFormBadges(
     BulkTask
@@ -243,7 +257,11 @@ class CreateTaskComponent(
       )
       spinnerService
         .runWithSpinner(taskService.createTask(dto))
-        .toastMessageFn("Task created successfully")(created => router.route(EditTaskPage(projectId, created.task.id)))
+        .toastMessageFn("Task created successfully") { created =>
+          persisting.set(false)
+          draftStore.foreach(_.clear())
+          router.route(EditTaskPage(projectId, created.task.id))
+        }
         .unsafeRunAndForget()
   }
 
@@ -263,6 +281,11 @@ class CreateTaskComponent(
   val element =
     div(
       justifyCenterFlex,
+      formState.signal.map(_.description).distinct.changes --> Observer[String](_ => saveDraft()),
+      onUnmountCallback { _ =>
+        descriptionEditor.flush()
+        saveDraft()
+      },
       badges.taskVar.signal.map(_.labelIds).distinct.changes --> onLabelsChanged,
       TgCard
         .headerNoFooter(

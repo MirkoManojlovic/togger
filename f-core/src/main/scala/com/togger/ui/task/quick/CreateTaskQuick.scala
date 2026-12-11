@@ -22,6 +22,7 @@ import com.togger.ui.components.TaskPriorityBadgeColor.TaskPriorityBadgeColorOps
 import com.togger.ui.components.TaskStatusBadgeColor.TaskStatusBadgeColorOps
 import com.togger.ui.components._
 import com.togger.ui.components.wysiwyg.WYSIWYGTextEditorSplit.WYSIWYGTextEditorSplitSyntax
+import com.togger.ui.localstorage.LocalStorage
 import com.togger.ui.milestone.MilestoneFeService
 import com.togger.ui.milestone.MilestoneStepFeService
 import com.togger.ui.milestone.MilestoneStepLabels
@@ -176,18 +177,32 @@ class CreateTaskQuick(
   currentProjectId: Option[UUID],
   router: TgRouter[FrontendPage],
   modalFactory: ModalFactory,
+  localStorage: LocalStorage,
   val toast: Toast,
   onClose: () => Unit
 )(implicit ioRuntime: IORuntime)
     extends ToastMessages {
 
+  /** The description typed so far, one per account (the project is part of the form), kept when the modal closes. */
+  private val draftStore = accountService.get.map(account =>
+    new TaskDescriptionDraftStore(localStorage, account.id, TaskDescriptionDraftStore.QuickScope, None)
+  )
+
+  /** A restored text is not the applied template body, so a label's template never replaces it. */
   private val state = Var(
     QuickState(
       today = tgClock.currentDate(),
       currentAccountId = accountService.get.map(_.id),
-      projectId = currentProjectId
+      projectId = currentProjectId,
+      description = draftStore.flatMap(_.load()).getOrElse("")
     )
   )
+
+  /** Off once the task is created, so a save still waiting can't bring the draft back. */
+  private val persisting = Var(true)
+
+  private def saveDraft(): Unit =
+    if (persisting.now()) draftStore.foreach(_.save(state.now().description))
 
   private val projectDataLoader = new TaskProjectDataLoader(
     taskStatusFeService,
@@ -410,6 +425,11 @@ class CreateTaskQuick(
     }
   }
 
+  private def clearDraft(): Unit = {
+    persisting.set(false)
+    draftStore.foreach(_.clear())
+  }
+
   private def askToOpen(projectId: UUID, taskId: UUID): Unit =
     modalFactory.plainModal(
       message = PlainTextModalMessage("Do you want to open the newly created task?"),
@@ -454,7 +474,7 @@ class CreateTaskQuick(
             _.fold(
               error => IO(toast.error(error)),
               created =>
-                IO(toast.success("Task created successfully")) >> IO(onClose()) >>
+                IO(toast.success("Task created successfully")) >> IO(clearDraft()) >> IO(onClose()) >>
                   IO(askToOpen(projectId, created.body.get.task.id))
             )
           )
@@ -760,6 +780,11 @@ class CreateTaskQuick(
         "fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto pt-4 pb-8 px-4 bg-white/90 dark:bg-neutral-primary/90"
       ),
       onKeyDown --> (event => onWrapperKeyDown(event)),
+      state.signal.map(_.description).distinct.changes --> Observer[String](_ => saveDraft()),
+      onUnmountCallback { _ =>
+        descriptionEditor.flush()
+        saveDraft()
+      },
       onClick.filter(event => event.target == event.currentTarget).mapToUnit --> (_ => onClose()),
       onMountCallback { _ =>
         loadProjects()
