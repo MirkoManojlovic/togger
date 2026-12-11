@@ -127,6 +127,7 @@ class TgSplitRender(router: TgRouter[FrontendPage], previewConfig: PreviewConfig
         Sidebar.projectIdForPage(router.currentPageSignal.now()),
         router,
         modalFactory,
+        localStorage,
         toast,
         onClose
       ).element
@@ -589,6 +590,7 @@ class TgSplitRender(router: TgRouter[FrontendPage], previewConfig: PreviewConfig
                   projectService,
                   projectId,
                   router,
+                  localStorage,
                   toast
                 ).element
               case CreateTaskStatusPage(projectId: UUID) =>
@@ -816,6 +818,7 @@ class TgSplitRender(router: TgRouter[FrontendPage], previewConfig: PreviewConfig
                   accountService,
                   projectService,
                   router,
+                  localStorage,
                   toast,
                   tgMarkdown,
                   (scope, onClose, onSubmitted) =>

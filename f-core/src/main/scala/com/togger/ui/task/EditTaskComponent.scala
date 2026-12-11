@@ -34,6 +34,7 @@ import com.togger.ui.modal.PlainTextModalMessage
 import com.togger.ui.project.ProjectService
 import com.togger.ui.slacker.SlackerMissingDays
 import com.togger.ui.slacker.SlackerScope
+import com.togger.ui.localstorage.LocalStorage
 import com.togger.ui.spinner.SpinnerService
 import com.togger.ui.task.bulk.BulkTask
 import com.togger.ui.toast.Toast
@@ -74,6 +75,7 @@ class EditTaskComponent(
   accountService: AccountService,
   projectService: ProjectService,
   router: TgRouter[FrontendPage],
+  localStorage: LocalStorage,
   val toast: Toast,
   tgMarkdown: TgMarkdown,
   createSlacker: (SlackerScope, () => Unit, () => Unit) => HtmlElement,
@@ -82,6 +84,76 @@ class EditTaskComponent(
     extends ToastMessages {
 
   val formState = Var(EditTaskForm(taskId = taskId, projectId = projectId))
+
+  /** The description typed but not yet saved, kept per task so a refresh or leaving the page doesn't lose it. */
+  private val draftStore = accountService.get.map(account =>
+    new TaskDescriptionDraftStore(localStorage, account.id, TaskDescriptionDraftStore.EditScope, Some(taskId))
+  )
+
+  /** A stored description that differs from the saved one, waiting for the user to restore or discard it. */
+  private val draftOfferVar = Var(Option.empty[String])
+
+  /** Off until the task is loaded and an offered draft is answered, so the loaded text can't overwrite the draft. */
+  private val savingDraft = Var(false)
+
+  private def saveDraft(): Unit =
+    if (savingDraft.now()) {
+      val text = formState.now().description
+      if (savedDetails.now().exists(_._2 == text)) draftStore.foreach(_.clear())
+      else draftStore.foreach(_.save(text))
+    }
+
+  private def offerDraftOf(saved: String): Unit =
+    TaskDescriptionDraftStore.offered(draftStore.flatMap(_.load()), saved) match {
+      case Some(draft) => draftOfferVar.set(Some(draft))
+      case None =>
+        draftStore.foreach(_.clear())
+        savingDraft.set(true)
+    }
+
+  private def restoreDraft(draft: String): Unit = {
+    formState.update(_.copy(description = draft))
+    draftOfferVar.set(None)
+    savingDraft.set(true)
+    saveDraft()
+  }
+
+  private def discardDraft(): Unit = {
+    draftStore.foreach(_.clear())
+    draftOfferVar.set(None)
+    savingDraft.set(true)
+  }
+
+  private def draftOfferNote(draft: String): HtmlElement = {
+    val buttonCls = "font-medium leading-5 rounded-base text-xs px-3 py-1 border border-warning-subtle"
+    div(
+      cls("flex items-center gap-2 px-3 py-2 text-xs text-fg-warning bg-warning-soft border-b border-warning-subtle"),
+      span(cls("grow"), "An unsaved description from an earlier edit was found."),
+      button(
+        typ("button"),
+        cls(buttonCls, "hover:bg-warning-medium"),
+        "Discard",
+        onClick --> Observer[Any] { _ =>
+          modalFactory.plainModal(
+            message = PlainTextModalMessage("Discard the unsaved description?"),
+            title = "Discard description",
+            variant = PlainModalVariant.Danger,
+            confirmButtonMsg = "Discard",
+            cancelButtonMsg = "Keep"
+          ) { close =>
+            close()
+            discardDraft()
+          }
+        }
+      ),
+      button(
+        typ("button"),
+        cls(buttonCls, "bg-warning-medium font-semibold hover:brightness-110"),
+        "Restore",
+        onClick.mapTo(draft) --> Observer[String](restoreDraft)
+      )
+    )
+  }
   private val linksSection = new TaskLinksSection
   val linksVar: Var[Seq[TaskLinkComponent]] = linksSection.linksVar
   val logEntryPanelVar: Var[LogEntryPanelState] = Var(LogEntryPanelState())
@@ -186,6 +258,7 @@ class EditTaskComponent(
                           dto.links.map(linkDto => new TaskLinkComponent(Some(TaskLinkFormData.fromResp(linkDto))))
                         )
                         rememberSaved()
+                        offerDraftOf(dto.task.description)
                         closedVar.set(
                           dto.task.endDate.isDefined &&
                             TaskClose
@@ -695,6 +768,7 @@ class EditTaskComponent(
           if (response.isRight) {
             linksSection.clearDeleted()
             rememberSaved()
+            draftStore.foreach(_.clear())
           }
         )
       )
@@ -709,7 +783,8 @@ class EditTaskComponent(
   private val descriptionEditor = formState.wysiwygSplitEditorSig(
     inputAndUpdater = selectorAndUpdaterMacro(_.description),
     labelValue = "Description",
-    placeholderValue = "Describe the task"
+    placeholderValue = "Describe the task",
+    bannerSlot = draftOfferVar.signal.map(_.map(draftOfferNote))
   )
 
   private lazy val editTaskCard: HtmlElement =
@@ -754,6 +829,11 @@ class EditTaskComponent(
       flexDirection.column,
       alignItems.center,
       onMountUnmountCallback(_ => router.setLeaveGuard(leaveGuard), _ => router.clearLeaveGuard(leaveGuard)),
+      formState.signal.map(_.description).distinct.changes --> Observer[String](_ => saveDraft()),
+      onUnmountCallback { _ =>
+        descriptionEditor.flush()
+        saveDraft()
+      },
       // the browser asks by itself when the tab is closed or reloaded
       windowEvents(_.onBeforeUnload).filter(_ => hasUnsavedChanges()) --> (event => {
         event.preventDefault()
