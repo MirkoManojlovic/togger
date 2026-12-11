@@ -75,6 +75,8 @@ case class WYSIWYGTriggerEvent(trigger: Char, query: String, consume: () => Unit
   *   the panes' resting height; they grow together with the content
   * @param minWidthRem
   *   the editor's resting width; the enclosing card (sized `fit-content` in the task forms) grows to match
+  * @param bannerSlot
+  *   a strip shown inside the frame between the toolbar and the panes, for a notice that belongs to the text
   * @param debounceTimeMillis
   *   how long typing settles before the value is reported to `inputStateUpdater`
   * @param previewDebounceMillis
@@ -95,7 +97,8 @@ case class WYSIWYGTextEditorSplit(
   previewEmptyText: String = "Nothing to preview",
   triggerChars: Set[Char] = Set.empty,
   onTriggerChange: Observer[Option[WYSIWYGTriggerEvent]] = Observer.empty,
-  onEditorKeyDown: dom.KeyboardEvent => Unit = _ => ()
+  onEditorKeyDown: dom.KeyboardEvent => Unit = _ => (),
+  bannerSlot: Signal[Option[HtmlElement]] = Val(None)
 ) {
 
   /** Laminar has no prop for a textarea's own selection event, which is the one that fires on every caret move. */
@@ -147,11 +150,13 @@ case class WYSIWYGTextEditorSplit(
   val htmlElement: HtmlDiv =
     div(
       onMountCallback(context => observeWidth(context.thisNode.ref)),
+      onUnmountCallback(_ => flush()),
       div(cls(WYSIWYGTextEditorStyles.widthReserve), width.rem(minWidthRem)),
       label(cls(WYSIWYGTextEditorStyles.label), labelValue),
       div(
         cls(WYSIWYGTextEditorStyles.wrapper),
         if (showToolbar) toolbarElement else emptyNode,
+        child.maybe <-- bannerSlot,
         child <-- stackedVar.signal.map(stacked => if (stacked) tabBarElement else emptyNode),
         div(
           cls <-- stackedVar.signal.map(stacked =>
@@ -486,6 +491,14 @@ case class WYSIWYGTextEditorSplit(
       onClick.preventDefault.mapToUnit --> Observer[Unit](_ => runHistory(name))
     )
 
+  /** Hands the caller what was typed inside the debounce window, so closing the editor right after a keystroke loses
+    * nothing (a saved draft reads the caller's state).
+    */
+  def flush(): Unit = {
+    val typed = sourceVar.now()
+    if (typed != lastKnown.getOrElse("")) emit(typed)
+  }
+
   private def emit(value: String): Unit =
     if (!lastKnown.contains(value)) {
       lastKnown = Some(value)
@@ -515,7 +528,8 @@ object WYSIWYGTextEditorSplit {
       showToolbar: Boolean = true,
       triggerChars: Set[Char] = Set.empty,
       onTriggerChange: Observer[Option[WYSIWYGTriggerEvent]] = Observer.empty,
-      onEditorKeyDown: dom.KeyboardEvent => Unit = _ => ()
+      onEditorKeyDown: dom.KeyboardEvent => Unit = _ => (),
+      bannerSlot: Signal[Option[HtmlElement]] = Val(None)
     ): WYSIWYGTextEditorSplit =
       WYSIWYGTextEditorSplit(
         inputSignal = formState.signal.map(inputAndUpdater.selector),
@@ -527,7 +541,8 @@ object WYSIWYGTextEditorSplit {
         showToolbar = showToolbar,
         triggerChars = triggerChars,
         onTriggerChange = onTriggerChange,
-        onEditorKeyDown = onEditorKeyDown
+        onEditorKeyDown = onEditorKeyDown,
+        bannerSlot = bannerSlot
       )
   }
 }
