@@ -36,36 +36,25 @@ class DaySelectionPanel(
 
   /** "View | Select days": what a click on the calendar does. Back to "View" drops the days picked. */
   private def modeSwitch: HtmlDiv =
-    div(
-      cls("flex w-full overflow-hidden rounded-base border border-default-medium"),
-      role("group"),
-      aria.label("What a click on a day does"),
-      segment("View", selecting = false),
-      segment("Select days", selecting = true)
+    TwoWaySwitch(
+      "What a click on a day does",
+      "View",
+      "Select days",
+      selection.modeVar.signal,
+      selecting => if (selecting) selection.modeVar.set(true) else if (selection.modeVar.now()) selection.turnOff()
     )
 
-  private def segment(label: String, selecting: Boolean): HtmlElement = {
-    val active = selection.modeVar.signal.map(_ == selecting).distinct
-    button(
-      `type`("button"),
-      cls("flex-1 px-2 py-0.5 text-[11px] leading-4 whitespace-nowrap cursor-pointer"),
-      cls("bg-brand-soft font-semibold text-fg-brand") <-- active,
-      cls("bg-neutral-secondary-medium text-body hover:bg-neutral-tertiary-medium") <-- active.map(!_),
-      aria.pressed <-- active.map(_.toString),
-      label,
-      onClick.mapToUnit --> (_ =>
-        if (selecting) selection.modeVar.set(true) else if (selection.modeVar.now()) selection.turnOff()
-      )
-    )
-  }
+  private def hint: Signal[String] =
+    selection.rangeVar.signal.combineWith(selection.selectionVar.signal).map { case (range, picked) =>
+      if (range) s"${picked.rangeHint} of the range, then press Apply."
+      else "Click days on the calendar or use a quick pick, then press Apply."
+    }
 
   private def selectingControls: HtmlDiv =
     div(
       cls("flex flex-col gap-1.5"),
-      p(
-        cls("text-[11px] leading-4 text-body-subtle"),
-        "Click days on the calendar or use a quick pick, then press Apply."
-      ),
+      TwoWaySwitch.dayRange(selection.rangeVar.signal, selection.setRange),
+      p(cls("text-[11px] leading-4 text-body-subtle"), child.text <-- hint),
       div(
         cls("flex flex-wrap gap-1"),
         children <-- chips.map(_.map { chip =>

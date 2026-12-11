@@ -11,7 +11,8 @@ import org.scalajs.dom.SVGSVGElement
 
 import java.time.LocalDate
 
-/** A month-grid calendar in which several days are picked: a click on a free day toggles it, a day that `isDisabled`,
+/** A month-grid calendar in which several days are picked: a click on a free day toggles it, or with "Range" chosen two
+  * clicks add every free day from the first to the second (see [[DaySelection.clickRange]]). A day that `isDisabled`,
   * or lies outside `minDate`/`maxDate`, can't be picked. Nothing is reported until "OK", which calls `onConfirm` with
   * every picked day and then `onClose`; "Cancel", Escape and an outside click call `onClose` only. Like
   * [[CalendarPickerPopup]] it is dropped into a popup slot the caller owns.
@@ -39,20 +40,22 @@ case class MultiCalendarPickerPopup(
 ) {
 
   private val monthVar = Var(initialMonth.withDayOfMonth(1))
-  private val pendingVar = Var(selected.filter(isPickable))
+  private val rangeVar = Var(false)
+  private val selectionVar = Var(DaySelection(selected.filter(isPickable), maxPicked = maxSelected))
 
   private def isPickable(day: LocalDate): Boolean =
     !minDate.exists(day.isBefore) && !maxDate.exists(day.isAfter) && !isDisabled(day)
 
-  private def toggle(day: LocalDate): Unit =
-    pendingVar.update { pending =>
-      if (pending.contains(day)) pending - day
-      else if (pending.size < maxSelected) pending + day
-      else pending
-    }
+  private def click(day: LocalDate): Unit =
+    selectionVar.update(_.click(day, rangeVar.now(), isPickable))
+
+  private def setRange(range: Boolean): Unit = {
+    rangeVar.set(range)
+    selectionVar.update(_.dropAnchor)
+  }
 
   private def confirm(): Unit = {
-    onConfirm(pendingVar.now())
+    onConfirm(selectionVar.now().picked)
     onClose()
   }
 
@@ -69,11 +72,12 @@ case class MultiCalendarPickerPopup(
       },
       onMountBind(_ => documentEvents(_.onKeyDown).filter(_.key == "Escape").mapToUnit --> (_ => onClose())),
       headerRow,
+      rangeControls,
       weekdayRow,
       div(
         cls("grid grid-cols-7 gap-1"),
-        children <-- monthVar.signal.combineWith(pendingVar.signal).map { case (month, pending) =>
-          daysOf(month, pending)
+        children <-- monthVar.signal.combineWith(selectionVar.signal).map { case (month, selection) =>
+          daysOf(month, selection)
         }
       ),
       actionButtons
@@ -88,6 +92,15 @@ case class MultiCalendarPickerPopup(
         child.text <-- monthVar.signal.map(month => s"${tgDateFormater.monthName(month)} ${month.getYear}")
       ),
       navButton(TgIcons.chevronRightIcon, "Next month", () => monthVar.update(_.plusMonths(1)))
+    )
+
+  private def rangeControls: HtmlDiv =
+    div(
+      cls("flex flex-col gap-1 mb-2"),
+      TwoWaySwitch.dayRange(rangeVar.signal, setRange),
+      child.maybe <-- rangeVar.signal.combineWith(selectionVar.signal).map { case (range, selection) =>
+        Option.when(range)(p(cls("text-xs text-body-subtle"), selection.rangeHint))
+      }
     )
 
   private def navButton(
@@ -110,19 +123,20 @@ case class MultiCalendarPickerPopup(
         .map(label => div(cls("text-xs font-semibold text-center text-body-subtle"), label))
     )
 
-  private def daysOf(month: LocalDate, pending: Set[LocalDate]): Seq[HtmlElement] = {
+  private def daysOf(month: LocalDate, selection: DaySelection): Seq[HtmlElement] = {
     val leadingDays = month.getDayOfWeek.getValue - 1
     val gridStart = month.minusDays(leadingDays.toLong)
     val totalCells = ((leadingDays + month.lengthOfMonth() + 6) / 7) * 7
     (0 until totalCells).map { offset =>
       val day = gridStart.plusDays(offset.toLong)
-      dayCell(day, pending, inCurrentMonth = day.getMonthValue == month.getMonthValue && day.getYear == month.getYear)
+      dayCell(day, selection, inCurrentMonth = day.getMonthValue == month.getMonthValue && day.getYear == month.getYear)
     }
   }
 
-  private def dayCell(day: LocalDate, pending: Set[LocalDate], inCurrentMonth: Boolean): HtmlElement = {
-    val pickable = isPickable(day) && (pending.contains(day) || pending.size < maxSelected)
-    val picked = pending.contains(day)
+  private def dayCell(day: LocalDate, selection: DaySelection, inCurrentMonth: Boolean): HtmlElement = {
+    val picked = selection.picked.contains(day)
+    val pickable = isPickable(day) && (picked || selection.picked.size < maxSelected)
+    val startsRange = selection.anchor.contains(day)
     val emoji: String = dayMarkerEmoji(day).getOrElse("")
     button(
       `type`("button"),
@@ -133,12 +147,14 @@ case class MultiCalendarPickerPopup(
         else "cursor-pointer hover:bg-neutral-tertiary-medium"
       ),
       cls(if (!picked && pickable) (if (inCurrentMonth) "text-heading" else "text-fg-disabled") else ""),
-      cls(if (day == today && !picked) "font-bold ring-1 ring-brand-subtle" else ""),
+      cls(if (day == today && !picked) "font-bold" else ""),
+      cls(if (day == today && !picked && !startsRange) "ring-1 ring-brand-subtle" else ""),
+      cls(if (startsRange) "ring-2 ring-brand" else ""),
       disabled(!pickable),
       aria.pressed(picked.toString),
       // the grid is rebuilt on every toggle, which detaches this button mid-click; stopPropagation keeps the root's
       // outside-click listener from seeing a detached target and closing the popup (as in CalendarPickerPopup)
-      onClick.stopPropagation.mapToUnit --> (_ => if (pickable) toggle(day)),
+      onClick.stopPropagation.mapToUnit --> (_ => if (pickable) click(day)),
       div(cls("text-xs"), day.getDayOfMonth.toString),
       // always rendered, blank on an unmarked day, so every cell reserves the same height
       div(cls("text-xs leading-none"), emoji)
@@ -150,8 +166,8 @@ case class MultiCalendarPickerPopup(
       cls("flex items-center justify-between mt-3"),
       div(
         cls("text-xs text-body-subtle"),
-        child.text <-- pendingVar.signal.map(pending =>
-          if (pending.isEmpty) "No days picked" else s"${pending.size} picked"
+        child.text <-- selectionVar.signal.map(selection =>
+          if (selection.isEmpty) "No days picked" else s"${selection.picked.size} picked"
         )
       ),
       div(
@@ -169,7 +185,7 @@ case class MultiCalendarPickerPopup(
           .extraSmall("OK")
           .amend(
             cls("disabled:opacity-50 disabled:cursor-not-allowed"),
-            disabled <-- pendingVar.signal.map(_.size < minSelected),
+            disabled <-- selectionVar.signal.map(_.picked.size < minSelected),
             onClick.stopPropagation.mapToUnit --> (_ => confirm())
           )
       )
