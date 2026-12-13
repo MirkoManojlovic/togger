@@ -108,13 +108,15 @@ class MilestoneStepFeServicePreview(
         val defaultIds = defaults.map(_.milestoneStepId).toSet
         val requestedStages = dto.stages.map(_.filterNot(defaultIds.contains)).filter(_.nonEmpty)
         val requested = requestedStages.flatten
-        if (dto.changeComment.trim.isEmpty) PreviewResponses.badRequest[List[FindMilestoneStepResp]](ChangeCommentEmpty)
-        else if (movable.map(_.milestoneStepId).toSet != requested.toSet || requested.distinct.size != movable.size)
+        if (movable.map(_.milestoneStepId).toSet != requested.toSet || requested.distinct.size != movable.size)
           PreviewResponses.badRequest[List[FindMilestoneStepResp]](StepsDoNotMatchMilestone)
         else {
           val current = defaults ++ movable
           val positions = MilestoneStepStages.reorderedPositions(current.map(asStaged), requestedStages)
-          moveTo(current.map(version => version -> positions(version.milestoneStepId)), dto.changeComment.trim)
+          moveTo(
+            current.map(version => version -> positions(version.milestoneStepId)),
+            MilestoneStepStages.reorderComment(dto.changeComment)
+          )
           PreviewResponses.ok(stepsOf(dto.milestoneId))
         }
       }

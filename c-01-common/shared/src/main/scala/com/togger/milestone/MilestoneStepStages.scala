@@ -8,6 +8,12 @@ import java.util.UUID
   */
 object MilestoneStepStages {
 
+  val DefaultReorderComment = "Reordered"
+
+  /** The comment of a reorder: the trimmed one given, or the default when there is none. */
+  def reorderComment(given: Option[String]): String =
+    given.map(_.trim).filter(_.nonEmpty).getOrElse(DefaultReorderComment)
+
   /** What the placement rules need to know about a step of the milestone. */
   case class Staged(stepId: UUID, position: Int, isDefault: Boolean)
 

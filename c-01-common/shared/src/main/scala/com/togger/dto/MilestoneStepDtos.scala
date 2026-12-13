@@ -45,9 +45,14 @@ case class UpdateMilestoneStepReq(
 )
 
 /** `stages` is the complete new order of the steps of the milestone: the outer list is the sequence of stages, the
-  * steps of an inner list run in parallel.
+  * steps of an inner list run in parallel. The change comment is optional: a missing or blank one becomes
+  * [[com.togger.milestone.MilestoneStepStages.DefaultReorderComment]].
   */
-case class ReorderMilestoneStepsReq(milestoneId: UUID, stages: List[List[UUID]], changeComment: String)
+case class ReorderMilestoneStepsReq(
+  milestoneId: UUID,
+  stages: List[List[UUID]],
+  changeComment: Option[String] = None
+)
 
 /** `tasksTotal` and `tasksDone` count the tasks in the step; a task is done when it has an end date. */
 case class FindMilestoneStepResp(

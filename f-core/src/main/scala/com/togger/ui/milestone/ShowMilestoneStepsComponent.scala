@@ -47,8 +47,8 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.util.UUID
 
-/** The steps of one milestone in order: their state, reordering with a change comment, and the way to close the
-  * milestone once all steps are closed.
+/** The steps of one milestone in order: their state, reordering, and the way to close the milestone once all steps are
+  * closed.
   */
 class ShowMilestoneStepsComponent(
   milestoneStepService: MilestoneStepFeService,
@@ -74,11 +74,6 @@ class ShowMilestoneStepsComponent(
   val milestoneVar = Var(Option.empty[FindMilestoneResp])
   val stepsVar = Var(List.empty[FindMilestoneStepResp])
   private val workDaysVar = Var(Set.empty[DayOfWeek])
-
-  /** The new layout of the steps waiting for its change comment: the stages of step ids, steps of a stage in parallel.
-    */
-  private val pendingMove = Var(Option.empty[MilestoneStageEditing.Stages[UUID]])
-  private val moveComment = Var("")
 
   /** The dates dragged on the Gantt chart and not saved yet, by step. */
   private val stagedDates = Var(Map.empty[UUID, (LocalDate, LocalDate)])
@@ -107,27 +102,18 @@ class ShowMilestoneStepsComponent(
       .sortBy { case (position, _) => position }
       .map { case (_, inStage) => inStage.map(_.id) }
 
-  /** Asks for the change comment of a new layout of the steps; nothing happens when the layout does not change. */
+  /** Saves a new layout of the steps without a change comment (the backend names it); nothing happens when the layout
+    * does not change.
+    */
   private def requestLayout(edit: MilestoneStageEditing.Stages[UUID] => MilestoneStageEditing.Stages[UUID]): Unit = {
     val current = currentStages(stepsVar.now())
     val edited = edit(current)
-    if (edited != current) {
-      moveComment.set("")
-      pendingMove.set(Some(edited))
-    }
-  }
-
-  private def confirmMove(): Unit =
-    pendingMove.now().foreach { stages =>
-      pendingMove.set(None)
+    if (edited != current)
       spinnerService
-        .runWithSpinner(
-          milestoneStepService
-            .reorderMilestoneSteps(ReorderMilestoneStepsReq(milestoneId, stages, moveComment.now()))
-        )
+        .runWithSpinner(milestoneStepService.reorderMilestoneSteps(ReorderMilestoneStepsReq(milestoneId, edited)))
         .toastJustErrorsUnit(steps => stepsVar.set(steps))
         .unsafeRunAndForget()
-    }
+  }
 
   private def deleteStep(step: FindMilestoneStepResp): Unit =
     modalFactory.plainModal(
@@ -241,16 +227,6 @@ class ShowMilestoneStepsComponent(
           )
         )
       )
-    )
-
-  private val moveDialog: HtmlElement =
-    commentDialog(
-      "Change the order of the steps",
-      "Why is the order of the steps changed?",
-      "Reorder",
-      moveComment,
-      () => pendingMove.set(None),
-      () => confirmMove()
     )
 
   private val saveDatesDialog: HtmlElement =
@@ -503,7 +479,6 @@ class ShowMilestoneStepsComponent(
 
   val element: HtmlElement =
     div(
-      child.maybe <-- pendingMove.signal.map(_.map(_ => moveDialog)),
       child.maybe <-- createStepModal.signal,
       child.maybe <-- savingDates.signal.map(Option.when(_)(saveDatesDialog)),
       child.maybe <-- stagedDatesBanner,

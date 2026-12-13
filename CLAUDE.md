@@ -232,8 +232,8 @@ The placement rules live in `MilestoneStepStages` (`c-01-common`, shared by the 
 preview): `CreateMilestoneStepReq` inserts a new stage at `position` (later stages move down) or, with `parallel`, joins
 the last stage / the stage at `position`; `ReorderMilestoneStepsReq.stages` is `List[List[UUID]]` (outer = sequence, inner
 = parallel); `NewMilestoneStepReq.stage` (default: its index) groups the steps of a new milestone. The position is part of
-the version, so a reorder writes a new version only for the steps whose stage changes, all with the one change comment it
-requires; every update needs a change comment (like Timebox). `MilestoneStepStatus` is Planned, InProgress, Done, Paused, Abandoned; Done and Abandoned
+the version, so a reorder writes a new version only for the steps whose stage changes, all with the one change comment, which is
+optional (missing or blank becomes "Reordered", `MilestoneStepStages.reorderComment`) and which the UI does not ask for; every other update needs a change comment (like Timebox). `MilestoneStepStatus` is Planned, InProgress, Done, Paused, Abandoned; Done and Abandoned
 are the closing ones and need an end date. A step must lie inside the milestone range (`DateRangeValidation.validateWithinRange`),
 and moving the milestone dates so that a step falls outside is rejected. A milestone can be Done with open steps (the UI
 shows that as closed with unfinished steps); `FindMilestoneResp` carries `stepsTotal`/`stepsClosed`. `CreateMilestoneReq.steps`

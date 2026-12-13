@@ -178,16 +178,17 @@ class MilestoneStepController(
   }
 
   val reorder = milestoneStepEndpoints.reorderEndpoint.serverLogic { _ => dto =>
-    validateComment(dto.changeComment) match {
-      case Left(errors) => IO.pure(errors.toBadRequestLeft[List[FindMilestoneStepResp]])
-      case Right(_) =>
-        milestoneStepService
-          .reorder(dto.milestoneId, dto.stages, dto.changeComment.trim, tgClock.currentInstant)
-          .flatMap {
-            case Right(steps) => withTaskCounts(steps).map(found => TgJsonSuccess.justBodyRight(found))
-            case Left(error)  => IO.pure(error.toBadRequestLeft[List[FindMilestoneStepResp]])
-          }
-    }
+    milestoneStepService
+      .reorder(
+        dto.milestoneId,
+        dto.stages,
+        MilestoneStepStages.reorderComment(dto.changeComment),
+        tgClock.currentInstant
+      )
+      .flatMap {
+        case Right(steps) => withTaskCounts(steps).map(found => TgJsonSuccess.justBodyRight(found))
+        case Left(error)  => IO.pure(error.toBadRequestLeft[List[FindMilestoneStepResp]])
+      }
   }
 
   val delete = milestoneStepEndpoints.deleteByIdEndpoint.serverLogic { _ => id =>
