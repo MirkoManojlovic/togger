@@ -129,7 +129,7 @@ class PreviewMilestoneStepsDomainTest extends AsyncJsWordSpec {
         (milestoneId, ids) <- s.milestoneWithSteps()
         reordered <- s.env.run(
           s.steps.reorderMilestoneSteps(
-            ReorderMilestoneStepsReq(milestoneId, List(List(ids(0)), List(ids(1), ids(2))), "Build in parallel")
+            ReorderMilestoneStepsReq(milestoneId, List(List(ids(0)), List(ids(1), ids(2))), Some("Build in parallel"))
           )
         )
         untouched <- s.env.run(s.steps.listAllVersions(ids(0)))
@@ -213,24 +213,28 @@ class PreviewMilestoneStepsDomainTest extends AsyncJsWordSpec {
       val s = new Services
       for {
         (milestoneId, ids) <- s.milestoneWithSteps()
-        noComment <- s.env.run(
-          s.steps.reorderMilestoneSteps(ReorderMilestoneStepsReq(milestoneId, ids.map(List(_)), " "))
-        )
         reordered <- s.env.run(
           s.steps.reorderMilestoneSteps(
-            ReorderMilestoneStepsReq(milestoneId, List(ids(0), ids(2), ids(1)).map(List(_)), "Swap")
+            ReorderMilestoneStepsReq(milestoneId, List(ids(0), ids(2), ids(1)).map(List(_)), Some("Swap"))
           )
         )
         untouched <- s.env.run(s.steps.listAllVersions(ids(0)))
         moved <- s.env.run(s.steps.listAllVersions(ids(1)))
+        unnamed <- s.env.run(
+          s.steps.reorderMilestoneSteps(
+            ReorderMilestoneStepsReq(milestoneId, List(ids(0), ids(1), ids(2)).map(List(_)), Some(" "))
+          )
+        )
+        defaulted <- s.env.run(s.steps.listAllVersions(ids(1)))
         mismatch <- s.env.run(
-          s.steps.reorderMilestoneSteps(ReorderMilestoneStepsReq(milestoneId, ids.take(2).map(List(_)), "x"))
+          s.steps.reorderMilestoneSteps(ReorderMilestoneStepsReq(milestoneId, ids.take(2).map(List(_)), Some("x")))
         )
       } yield {
-        isBadRequest(noComment) shouldBe true
         reordered.map(_.map(_.name)) shouldBe Right(List("Shelf", "A", "C", "B"))
         untouched.map(_.size) shouldBe Right(1)
         moved.map(_.map(v => (v.position, v.changeComment))) shouldBe Right(List((3, "Swap"), (2, "")))
+        unnamed.map(_.map(_.name)) shouldBe Right(List("Shelf", "A", "B", "C"))
+        defaulted.map(_.head.changeComment) shouldBe Right("Reordered")
         isBadRequest(mismatch) shouldBe true
       }
     }
