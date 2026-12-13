@@ -466,6 +466,17 @@ class TgRoutes {
           root / "edit-milestone" / "project-id" / segment[String] / "milestone-id" / segment[String] / endOfSegments
       ),
       Route(
+        encode = (page: EditMilestoneStepsPage) => page.projectId.toString -> page.id.toString,
+        decode = { (projectIdAndMilestoneId: (String, String)) =>
+          EditMilestoneStepsPage(
+            UUID.fromString(projectIdAndMilestoneId._1),
+            UUID.fromString(projectIdAndMilestoneId._2)
+          )
+        },
+        pattern = root / "edit-milestone" / "project-id" / segment[String] / "milestone-id" / segment[String] /
+          "steps" / endOfSegments
+      ),
+      Route(
         encode = (page: ShowMilestoneStepsPage) => page.projectId.toString -> page.milestoneId.toString,
         decode = { (ids: (String, String)) =>
           ShowMilestoneStepsPage(UUID.fromString(ids._1), UUID.fromString(ids._2))
