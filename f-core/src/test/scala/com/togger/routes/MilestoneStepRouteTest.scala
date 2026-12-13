@@ -2,7 +2,9 @@ package com.togger.routes
 
 import com.togger.common.suites.AsyncJsWordSpec
 import com.togger.routes.Pages.CreateMilestoneStepPage
+import com.togger.routes.Pages.EditMilestonePage
 import com.togger.routes.Pages.EditMilestoneStepPage
+import com.togger.routes.Pages.EditMilestoneStepsPage
 import com.togger.routes.Pages.ShowMilestoneStepsPage
 
 import java.util.UUID
@@ -27,6 +29,14 @@ class MilestoneStepRouteTest extends AsyncJsWordSpec {
       val page = ShowMilestoneStepsPage(projectId, milestoneId)
       urlOf(page) shouldBe s"/milestone-steps/project-id/$projectId/milestone-id/$milestoneId"
       pageOf(urlOf(page)) shouldBe Some(page)
+    }
+
+    "round trip the edit milestone page and its steps tab as different urls" in { _ =>
+      val basic = EditMilestonePage(projectId, milestoneId)
+      val steps = EditMilestoneStepsPage(projectId, milestoneId)
+      urlOf(steps) shouldBe s"/edit-milestone/project-id/$projectId/milestone-id/$milestoneId/steps"
+      pageOf(urlOf(steps)) shouldBe Some(steps)
+      pageOf(urlOf(basic)) shouldBe Some(basic)
     }
 
     "round trip the add step page" in { _ =>

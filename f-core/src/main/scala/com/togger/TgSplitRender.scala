@@ -503,6 +503,42 @@ class TgSplitRender(router: TgRouter[FrontendPage], previewConfig: PreviewConfig
 
   lazy val tgMarkdown = new TgMarkdown()
 
+  private def editMilestone(projectId: UUID, id: UUID, selectedTab: String): HtmlElement =
+    new EditMilestoneTabsComponent(
+      router,
+      projectId,
+      id,
+      selectedTab,
+      new EditMilestoneComponent(
+        milestoneService,
+        milestoneDateService,
+        spinnerService,
+        tgClock,
+        projectService,
+        id,
+        toast
+      ).element,
+      new ShowMilestoneStepsComponent(
+        milestoneStepService,
+        milestoneService,
+        router,
+        spinnerService,
+        tgDateFormater,
+        tgClock,
+        projectService,
+        modalFactory,
+        taskService,
+        taskStatusService,
+        taskLabelService,
+        timeboxStagingStore,
+        themeStore.isDark,
+        projectId,
+        id,
+        toast,
+        closeFlow
+      ).element
+    ).element
+
   private def breadcrumbsFor(page: FrontendPage): HtmlElement = {
     val trail = TgBreadcrumbTrail.forPage(page)
     if (trail.isEmpty) div()
@@ -1041,36 +1077,9 @@ class TgSplitRender(router: TgRouter[FrontendPage], previewConfig: PreviewConfig
                   toast
                 ).element
               case EditMilestonePage(projectId, id: UUID) =>
-                new EditMilestoneTabsComponent(
-                  new EditMilestoneComponent(
-                    milestoneService,
-                    milestoneDateService,
-                    spinnerService,
-                    tgClock,
-                    projectService,
-                    id,
-                    toast
-                  ).element,
-                  new ShowMilestoneStepsComponent(
-                    milestoneStepService,
-                    milestoneService,
-                    router,
-                    spinnerService,
-                    tgDateFormater,
-                    tgClock,
-                    projectService,
-                    modalFactory,
-                    taskService,
-                    taskStatusService,
-                    taskLabelService,
-                    timeboxStagingStore,
-                    themeStore.isDark,
-                    projectId,
-                    id,
-                    toast,
-                    closeFlow
-                  ).element
-                ).element
+                editMilestone(projectId, id, EditMilestoneTabsComponent.BasicInformationTabId)
+              case EditMilestoneStepsPage(projectId, id: UUID) =>
+                editMilestone(projectId, id, EditMilestoneTabsComponent.StepsTabId)
               case ShowMilestoneStepsPage(projectId: UUID, milestoneId: UUID) =>
                 new ShowMilestoneStepsComponent(
                   milestoneStepService,

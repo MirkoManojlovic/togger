@@ -154,6 +154,9 @@ object Pages {
   case class CreateMilestonePage(projectId: UUID) extends PrivatePage
 
   case class EditMilestonePage(projectId: UUID, id: UUID) extends PrivatePage
+
+  /** The edit page of a milestone with its Steps tab open; a page of its own so that the tab is part of the URL. */
+  case class EditMilestoneStepsPage(projectId: UUID, id: UUID) extends PrivatePage
   case class ShowMilestoneStepsPage(projectId: UUID, milestoneId: UUID) extends PrivatePage
   case class CreateMilestoneStepPage(projectId: UUID, milestoneId: UUID) extends PrivatePage
   case class EditMilestoneStepPage(projectId: UUID, milestoneStepId: UUID) extends PrivatePage

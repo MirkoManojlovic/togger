@@ -408,6 +408,7 @@ object Sidebar {
     case CreateMilestonePage(projectId)                  => Some(projectId)
     case ShowMilestonesPage(projectId, _)                => Some(projectId)
     case EditMilestonePage(projectId, _)                 => Some(projectId)
+    case EditMilestoneStepsPage(projectId, _)            => Some(projectId)
     case ShowMilestoneHistoryPage(projectId, _)          => Some(projectId)
     case MilestoneReviewPage(projectId, _)               => Some(projectId)
     case ShowMilestoneStepsPage(projectId, _)            => Some(projectId)
