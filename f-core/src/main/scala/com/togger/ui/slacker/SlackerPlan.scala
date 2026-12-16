@@ -3,6 +3,7 @@ package com.togger.ui.slacker
 import com.togger.dto.FindTaskRespFull
 import com.togger.logentry.LogEntryStatus
 import com.togger.ui.teamdaily.TeamDailyEntryDraft
+import com.togger.ui.teamdaily.TeamDailyPlan
 import com.togger.ui.teamdaily.TeamDailyStatusOrder
 import com.togger.ui.teamdaily.TeamDailyTaskPlan
 
@@ -35,7 +36,7 @@ object SlackerPlan {
       .filter(_.assignedTo.exists(_.id == me))
       .flatMap(task => TeamDailyStatusOrder.rank(task.taskStatus.name).map(rank => rank -> task))
       .sortBy { case (rank, task) => (rank, task.name) }
-      .map { case (_, task) => taskPlan(task, workDays, today) }
+      .map { case (_, task) => withUpcomingDays(taskPlan(task, workDays, today), workDays, today) }
       .filter(_.missingDays.nonEmpty)
 
   /** The one task of a scope, whoever it is assigned to and whatever its status, if it misses a day up to `until`. */
@@ -45,6 +46,9 @@ object SlackerPlan {
       .map(taskPlan(_, workDays, scope.until))
       .filter(_.missingDays.nonEmpty)
       .toSeq
+
+  private def withUpcomingDays(task: TeamDailyTaskPlan, workDays: Set[DayOfWeek], today: LocalDate) =
+    task.copy(upcomingDays = TeamDailyPlan.upcomingDays(task, today, workDays))
 
   private def taskPlan(task: FindTaskRespFull, workDays: Set[DayOfWeek], today: LocalDate): TeamDailyTaskPlan =
     TeamDailyTaskPlan(
@@ -86,8 +90,15 @@ object SlackerPlan {
       daysOf(task, pastFirst).map(SlackerPosition.Fill(task.taskId, _))
     ) :+ SlackerPosition.Review
 
+  /** The days of a task to review and save: the days still to log and the upcoming days that were given a draft, oldest
+    * first.
+    */
+  def daysToSave(task: TeamDailyTaskPlan, entries: Map[SlackerEntryKey, TeamDailyEntryDraft]): Seq[LocalDate] =
+    (task.missingDays ++ task.upcomingDays.filter(day => entries.contains(SlackerEntryKey(task.taskId, day))))
+      .sortBy(_.toEpochDay)
+
   /** The days a draft can be copied to from `current`: the days of the task still to log that have no draft, in the
-    * order they are walked.
+    * order they are walked, then the upcoming days without one.
     */
   def selectableDays(
     task: TeamDailyTaskPlan,
@@ -95,10 +106,12 @@ object SlackerPlan {
     entries: Map[SlackerEntryKey, TeamDailyEntryDraft],
     current: LocalDate
   ): List[LocalDate] =
-    daysOf(task, pastFirst).filter(day => day != current && !entries.contains(SlackerEntryKey(task.taskId, day))).toList
+    (daysOf(task, pastFirst) ++ task.upcomingDays)
+      .filter(day => day != current && !entries.contains(SlackerEntryKey(task.taskId, day)))
+      .toList
 
-  /** Copies the draft of `from` onto each of `days` that is a day of the task still to log and has no draft yet: what
-    * was filled in is never overwritten. Without a draft at `from` nothing is copied.
+  /** Copies the draft of `from` onto each of `days` that is a day of the task still to log or an upcoming one and has
+    * no draft yet: what was filled in is never overwritten. Without a draft at `from` nothing is copied.
     */
   def applyTo(
     entries: Map[SlackerEntryKey, TeamDailyEntryDraft],
@@ -108,7 +121,7 @@ object SlackerPlan {
   ): Map[SlackerEntryKey, TeamDailyEntryDraft] =
     entries.get(from).fold(entries) { source =>
       days
-        .filter(day => day != from.date && task.missingDays.contains(day))
+        .filter(day => day != from.date && (task.missingDays.contains(day) || task.upcomingDays.contains(day)))
         .map(SlackerEntryKey(task.taskId, _))
         .filterNot(entries.contains)
         .foldLeft(entries)((copied, key) => copied.updated(key, source))

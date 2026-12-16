@@ -306,7 +306,8 @@ constructor. On the create form the date badge (and the `@` trigger) opens `Mult
 task are disabled as before, and the badge shows "+N" for the extra days. `LogEntryComponent.datesSummary` is a note
 ("This log entry will be added to N days"); more than one day saves through the bulk endpoint, `selectedDatesVar` holds
 the days and the form date is the earliest. The popup's "Pick days | Range" switch (`TwoWaySwitch.dayRange`) makes two
-clicks add every free day between them (`DaySelection.clickRange`: either order, added to the days already picked, days
+clicks add every free day between them (`DaySelection.clickRange`: either order, added to the days already picked, a click on a picked day
+with no range started removes it, days
 that cannot be picked are skipped and cannot be an end). Editing an entry keeps the single picker. Texts live in `LogEntryMoreDays`.
 
 **Repeating an entry on several days in Slacker and Team Daily:** under the tiny calendar (`LogEntryCalendarComponent`
@@ -316,10 +317,13 @@ or drops a selectable day (`DaySelection`), or with "Range" chosen (`DaySelectio
 as in the create form; Apply copies the draft of the current day onto the picked days as ordinary
 per-day drafts (`SlackerPlan.applyTo`, `TeamDailyPlan.applyTo`), which the existing submit saves one request per entry.
 Rules: a day that has a draft or a saved entry is never selectable and never overwritten, Apply needs a draft on the
-current day. Slacker can copy to its other missing days; Team Daily to the upcoming work days
-(`TeamDailyPlan.upcomingDays`, up to the task's end date, at most 30), so its `toSave`/review use `TeamDailyPlan.daysOf`
-(today plus the days given a draft) and only a draft for the day of the saved `todayEntry` is an update. The calendar (and
-so the panel) only exists when the task already has a log entry.
+current day. Slacker can copy to its other missing days and to the upcoming work days (`TeamDailyTaskPlan.upcomingDays`,
+not in a task-closing `SlackerScope`; the walk asks only for the missing days, `SlackerPlan.daysToSave` adds the drafted
+upcoming ones); Team Daily to the upcoming work days (`TeamDailyPlan.upcomingDays`, up to the task's end date, at most
+30) and to the missing past work days since the task's start (`TeamDailyPlan.pastDays`, the "Missing past days" quick
+pick; the other quick picks are upcoming days only), so its `toSave`/review use `TeamDailyPlan.daysOf` (today plus the
+days given a draft) and only a draft for the day of the saved `todayEntry` is an update. The calendar (and so the panel)
+only exists when the task already has a log entry.
 
 **Task description drafts:** the description editor text of the create task page, the edit task page and the quick create
 modal is saved to localStorage by `TaskDescriptionDraftStore` (`ui/task`, key `tg-task-description-draft-<scope>-<account>[-<id>]`,
@@ -329,6 +333,14 @@ first, because the editor debounces its output by 300 ms). A restored text is no
 templates never replace it. Create and quick clear the draft after the task is created; closing the quick modal keeps it. Edit
 offers a stored draft that differs from the saved description with a Restore / Discard (confirmed) note and saves nothing
 until it is answered; the draft is cleared on a successful update or when the text equals the saved one.
+
+**Log entry drafts:** the "Status for the day" forms of the edit task page (the new entry and each saved entry being
+changed) keep their text, status and days in localStorage (`LogEntryDraftStore`, `ui/logentry`, key
+`tg-log-entry-draft-<account>-<task>[-<entry>]`). As for the description, a stored draft that differs from the form is
+offered with Restore / Discard (`DraftOfferNote`) and nothing is saved until it is answered; it is cleared when the entry
+is saved or deleted. Restoring drops days outside the task or already taken. The edit task page reloads itself after
+every task update; after Update and Archive / Unarchive it carries the unsaved log entry forms over in memory
+(`EditTaskComponent.reloadKeepingLogEntries`) and restores them without asking.
 
 **Task labels in the export/import:** a task file carries `labelsAssignedAt` (newest assignment time; a task update
 rewrites all assignments at once) and the import replaces the labels of a task by the set of the newer side, so a swapped

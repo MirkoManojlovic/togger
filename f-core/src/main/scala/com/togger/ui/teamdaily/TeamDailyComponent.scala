@@ -702,7 +702,7 @@ class TeamDailyComponent(
         }
       ),
       // the recent days of the task at a glance, small enough to sit beside the text, and the way to copy today's
-      // draft onto the days to come
+      // draft onto the missing and the coming days
       task.map(t => {
         val today = tgClock.currentDate()
         val daySelection = DaySelectionState(selectable = () => selectableDaysOf(key, t).toSet)
@@ -716,7 +716,8 @@ class TeamDailyComponent(
             startDate = Some(t.startDate),
             dueDate = Some(t.dueDate),
             markedDay = Some(today),
-            extraDays = TeamDailyPlan.upcomingDays(t, today, projectWorkDays),
+            extraDays = TeamDailyPlan.pastDays(t, today, projectWorkDays) ++
+              TeamDailyPlan.upcomingDays(t, today, projectWorkDays),
             pendingStatuses = state.signal.map(pendingStatusesOf(key, t)).distinct,
             daySelection = Some(daySelection)
           ).tinyElement
@@ -727,7 +728,7 @@ class TeamDailyComponent(
     )
   }
 
-  /** The days a draft can be copied to: the upcoming work days of the task that have no draft yet. */
+  /** The days a draft can be copied to: the missing past and the upcoming work days that have no draft yet. */
   private def selectableDaysOf(key: TeamDailyEntryKey, task: TeamDailyTaskPlan): List[LocalDate] =
     TeamDailyPlan.selectableDays(key.memberId, task, tgClock.currentDate(), projectWorkDays, state.now().entries)
 
@@ -747,11 +748,14 @@ class TeamDailyComponent(
     new DaySelectionPanel(
       selection,
       chips = state.signal.map { _ =>
-        val days = selectableDaysOf(key, task)
+        val (past, upcoming) = selectableDaysOf(key, task).partition(_.isBefore(key.date))
         DaySelectionChips.of(
           key.date,
-          days,
-          List(DayChip("Until the due date", days.filterNot(_.isAfter(task.dueDate))))
+          upcoming,
+          List(
+            DayChip("Until the due date", upcoming.filterNot(_.isAfter(task.dueDate))),
+            DayChip("Missing past days", past)
+          )
         )
       },
       canApply = state.signal.map(_.entries.contains(key)).distinct,
@@ -763,7 +767,8 @@ class TeamDailyComponent(
         val copied = state.now().entries.size - before
         selection.turnOff()
         toast.success(if (copied == 1) "Copied to 1 day" else s"Copied to $copied days")
-      }
+      },
+      tgDateFormater = tgDateFormater
     ).element
 
   private def statusTab(text: String, active: Signal[Boolean], onSelect: () => Unit): HtmlElement =

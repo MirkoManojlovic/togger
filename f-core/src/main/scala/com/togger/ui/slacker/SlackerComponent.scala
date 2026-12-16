@@ -14,6 +14,7 @@ import com.togger.dto.organization.OrganizationProjectResp
 import com.togger.logentry.LogEntryStatus
 import com.togger.markdown.TgMarkdown
 import com.togger.ui.auth.AccountService
+import com.togger.ui.components.DayChip
 import com.togger.ui.components.DaySelectionChips
 import com.togger.ui.components.DaySelectionPanel
 import com.togger.ui.components.DaySelectionState
@@ -93,7 +94,7 @@ case class SlackerState(
   /** The filled in days of the chosen tasks, oldest first within a task. */
   def toSave: Seq[(SlackerEntryKey, TeamDailyEntryDraft)] =
     plan
-      .flatMap(task => task.missingDays.sortBy(_.toEpochDay).map(SlackerEntryKey(task.taskId, _)))
+      .flatMap(task => SlackerPlan.daysToSave(task, entries).map(SlackerEntryKey(task.taskId, _)))
       .flatMap(key => entries.get(key).map(key -> _))
 }
 
@@ -214,7 +215,8 @@ class SlackerComponent(
     val restored = if (scope.isDefined) None else draftStore(projectId).flatMap(_.load())
     val ids = SlackerPlan.taskIds(plan)
     // a day that was logged in the meantime is no longer missing, so its draft is dropped
-    val stillMissing = plan.flatMap(task => task.missingDays.map(SlackerEntryKey(task.taskId, _))).toSet
+    val stillMissing =
+      plan.flatMap(task => (task.missingDays ++ task.upcomingDays).map(SlackerEntryKey(task.taskId, _))).toSet
     state.update(
       _.copy(
         projects = projects,
@@ -643,7 +645,7 @@ class SlackerComponent(
           startDate = Some(task.startDate),
           dueDate = Some(task.dueDate),
           markedDay = Some(key.date),
-          extraDays = task.missingDays,
+          extraDays = task.missingDays ++ task.upcomingDays,
           pendingStatuses = state.signal.map(_.pendingStatuses(task.taskId)).distinct,
           onMissingDayClick = Some(day => jumpTo(_ == SlackerPosition.Fill(task.taskId, day))),
           daySelection = Some(daySelection)
@@ -654,7 +656,7 @@ class SlackerComponent(
     )
   }
 
-  /** The days a draft can be copied to: those of the task still to log that have no draft yet. */
+  /** The days a draft can be copied to: those still to log and the upcoming ones that have no draft yet. */
   private def selectableDaysOf(key: SlackerEntryKey, task: TeamDailyTaskPlan): List[LocalDate] = {
     val current = state.now()
     SlackerPlan.selectableDays(task, current.pastFirst, current.entries, key.date)
@@ -668,9 +670,13 @@ class SlackerComponent(
     new DaySelectionPanel(
       selection,
       chips = state.signal.map { current =>
+        val (upcoming, missing) = SlackerPlan
+          .selectableDays(task, current.pastFirst, current.entries, key.date)
+          .partition(task.upcomingDays.contains)
         DaySelectionChips.of(
           key.date,
-          SlackerPlan.selectableDays(task, current.pastFirst, current.entries, key.date)
+          missing,
+          List(DayChip("Upcoming until the due date", upcoming.filterNot(_.isAfter(task.dueDate))))
         )
       },
       canApply = state.signal.map(_.entries.contains(key)).distinct,
@@ -681,7 +687,8 @@ class SlackerComponent(
         val copied = state.now().entries.size - before
         selection.turnOff()
         toast.success(if (copied == 1) "Copied to 1 day" else s"Copied to $copied days")
-      }
+      },
+      tgDateFormater = tgDateFormater
     ).element
 
   private def fillForm(taskId: UUID, date: LocalDate): HtmlElement = {
@@ -728,7 +735,7 @@ class SlackerComponent(
           div(
             cls("mt-2 rounded-base border border-default-medium p-3 shadow-md"),
             taskHeader(task, headingCls = "text-sm font-medium text-heading"),
-            task.missingDays.sortBy(_.toEpochDay).map { date =>
+            SlackerPlan.daysToSave(task, s.entries).map { date =>
               val key = SlackerEntryKey(task.taskId, date)
               div(
                 cls(

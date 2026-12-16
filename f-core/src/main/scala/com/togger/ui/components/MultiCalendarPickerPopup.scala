@@ -80,6 +80,7 @@ case class MultiCalendarPickerPopup(
           daysOf(month, selection)
         }
       ),
+      rangeHint,
       actionButtons
     )
 
@@ -95,12 +96,11 @@ case class MultiCalendarPickerPopup(
     )
 
   private def rangeControls: HtmlDiv =
-    div(
-      cls("flex flex-col gap-1 mb-2"),
-      TwoWaySwitch.dayRange(rangeVar.signal, setRange),
-      child.maybe <-- rangeVar.signal.combineWith(selectionVar.signal).map { case (range, selection) =>
-        Option.when(range)(p(cls("text-xs text-body-subtle"), selection.rangeHint))
-      }
+    div(cls("mb-2"), TwoWaySwitch.dayRange(rangeVar.signal, setRange))
+
+  private def rangeHint: Modifier[HtmlElement] =
+    child.maybe <-- rangeVar.signal.map(
+      Option.when(_)(RangeHint(selectionVar.signal.map(_.anchor), tgDateFormater).amend(cls("mt-2")))
     )
 
   private def navButton(

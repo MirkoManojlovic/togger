@@ -23,6 +23,8 @@ import com.togger.ui.components._
 import com.togger.ui.components.wysiwyg.WYSIWYGTextEditorSplit.WYSIWYGTextEditorSplitSyntax
 import com.togger.ui.localstorage.LocalStorage
 import com.togger.ui.logentry.LogEntryComponent
+import com.togger.ui.logentry.LogEntryDraft
+import com.togger.ui.logentry.LogEntryDraftStore
 import com.togger.ui.logentry.LogEntryForm
 import com.togger.ui.milestone.MilestoneFeService
 import com.togger.ui.milestone.MilestoneStepFeService
@@ -61,6 +63,23 @@ case class EditTaskForm(
   endDate: String = "",
   archived: Boolean = false
 )
+
+object EditTaskComponent {
+
+  /** The unsaved log entry forms (keyed by entry id, `None` for the new one) of a task page that is reloading itself.
+    * In memory only, so after a browser reload or a restart the stored drafts are offered instead.
+    */
+  private var carried = Map.empty[UUID, Map[Option[UUID], LogEntryDraft]]
+
+  private def carryLogEntries(taskId: UUID, drafts: Map[Option[UUID], LogEntryDraft]): Unit =
+    carried = carried.updated(taskId, drafts)
+
+  private def takeCarriedLogEntries(taskId: UUID): Map[Option[UUID], LogEntryDraft] = {
+    val drafts = carried.getOrElse(taskId, Map.empty[Option[UUID], LogEntryDraft])
+    carried -= taskId
+    drafts
+  }
+}
 
 class EditTaskComponent(
   taskId: UUID,
@@ -124,57 +143,16 @@ class EditTaskComponent(
     savingDraft.set(true)
   }
 
-  private def draftOfferNote(draft: String): HtmlElement = {
-    val buttonCls = "font-medium leading-5 rounded-base text-xs px-3 py-1 border border-warning-subtle"
-    val expanded = Var(false)
-    val (shortLines, hidden) = TaskDescriptionDraftStore.excerpt(draft)
-    val allLines = draft.linesIterator.toSeq
-    div(
-      cls("text-xs text-fg-warning bg-warning-soft border-b border-warning-subtle"),
-      div(
-        cls("flex items-center gap-2 px-3 py-2"),
-        span(cls("grow"), "An unsaved description from an earlier edit was found."),
-        button(
-          typ("button"),
-          cls(buttonCls, "hover:bg-warning-medium"),
-          "Discard",
-          onClick --> Observer[Any] { _ =>
-            modalFactory.plainModal(
-              message = PlainTextModalMessage("Discard the unsaved description?"),
-              title = "Discard description",
-              variant = PlainModalVariant.Danger,
-              confirmButtonMsg = "Discard",
-              cancelButtonMsg = "Keep"
-            ) { close =>
-              close()
-              discardDraft()
-            }
-          }
-        ),
-        button(
-          typ("button"),
-          cls(buttonCls, "bg-warning-medium font-semibold hover:brightness-110"),
-          "Restore",
-          onClick.mapTo(draft) --> Observer[String](restoreDraft)
-        )
-      ),
-      div(
-        cls("px-3 pb-2"),
-        div(
-          cls("border-s-2 border-warning-subtle ps-2 font-mono whitespace-pre-wrap break-words"),
-          child.text <-- expanded.signal.map(open => (if (open) allLines else shortLines).mkString("\n"))
-        ),
-        if (hidden > 0)
-          button(
-            typ("button"),
-            cls("mt-1 underline"),
-            child.text <-- expanded.signal.map(open => if (open) "Show less" else s"Show all ${allLines.size} lines"),
-            onClick --> Observer[Any](_ => expanded.update(!_))
-          )
-        else emptyNode
-      )
+  private def draftOfferNote(draft: String): HtmlElement =
+    DraftOfferNote(
+      message = "An unsaved description from an earlier edit was found.",
+      text = draft,
+      discardQuestion = "Discard the unsaved description?",
+      modalFactory = modalFactory,
+      onRestore = () => restoreDraft(draft),
+      onDiscard = () => discardDraft()
     )
-  }
+
   private val linksSection = new TaskLinksSection
   val linksVar: Var[Seq[TaskLinkComponent]] = linksSection.linksVar
   val logEntryPanelVar: Var[LogEntryPanelState] = Var(LogEntryPanelState())
@@ -182,8 +160,26 @@ class EditTaskComponent(
   // whether the saved task is closed (a closing status and an end date); unsaved edits do not change it
   private val closedVar = Var(false)
   private val calendarSelectedDay = Var(Option.empty[LocalDate])
+  // the start and end date the backend has; the log entry date pickers read them each time they open
+  private val savedTaskDates = Var((tgClock.currentDate(), Option.empty[LocalDate]))
 
   private val tgDateFormater = new TgDateFormater
+
+  private val carriedLogEntries = EditTaskComponent.takeCarriedLogEntries(taskId)
+
+  /** Reloads the page after a task update; what was typed in the log entry forms goes back without asking. */
+  private def reloadKeepingLogEntries(): Unit = {
+    val panel = logEntryPanelVar.now()
+    val components = panel.newEntryComponent.toSeq ++ panel.logEntryComponents.map(_._2)
+    EditTaskComponent.carryLogEntries(
+      taskId,
+      components.flatMap(component => component.unsavedDraft().map(component.entryId -> _)).toMap
+    )
+    router.refresh()
+  }
+
+  private def logEntryDraftStore(entryId: Option[UUID]): Option[LogEntryDraftStore] =
+    accountService.get.map(account => new LogEntryDraftStore(localStorage, account.id, taskId, entryId))
 
   private val ArchiveButtonCls =
     "text-fg-warning bg-warning-soft border border-warning-subtle hover:bg-warning-medium focus:ring-4 " +
@@ -287,8 +283,7 @@ class EditTaskComponent(
                               .exists(_.id == dto.task.taskStatusId)
                         )
 
-                        val taskStartDate = dto.task.startDate
-                        val taskEndDate = dto.task.endDate
+                        savedTaskDates.set((dto.task.startDate, dto.task.endDate))
                         def dateOf(logEntry: LogEntryDto) = logEntry.logDate
                         val allLogEntryDates =
                           dto.logEntries.map(logEntry => dateOf(logEntry) -> logEntry.status).toMap
@@ -308,10 +303,11 @@ class EditTaskComponent(
                                 toast,
                                 modalFactory,
                                 tgMarkdown,
-                                taskStartDate,
-                                taskEndDate,
+                                () => savedTaskDates.now(),
                                 (allLogEntryDates - dateOf(logEntry)),
-                                workDaysVar.now()
+                                workDaysVar.now(),
+                                logEntryDraftStore(Some(logEntry.id)),
+                                carriedLogEntries.get(Some(logEntry.id))
                               )
                             )
 
@@ -326,10 +322,11 @@ class EditTaskComponent(
                             toast,
                             modalFactory,
                             tgMarkdown,
-                            taskStartDate,
-                            taskEndDate,
+                            () => savedTaskDates.now(),
                             allLogEntryDates,
-                            workDaysVar.now()
+                            workDaysVar.now(),
+                            logEntryDraftStore(None),
+                            carriedLogEntries.get(None)
                           )
 
                         calendarSelectedDay
@@ -440,7 +437,8 @@ class EditTaskComponent(
     )
     spinnerService
       .runWithSpinner(sendUpdate(dto))
-      .toastMessageJustMessage("Task updated successfully")
+      // reloaded so everything on the page shows what was saved, new links with their ids
+      .toastMessageCodeBlock("Task updated successfully")(reloadKeepingLogEntries())
       .unsafeRunAndForget()
   }
 
@@ -639,9 +637,10 @@ class EditTaskComponent(
     )
     spinnerService
       .runWithSpinner(sendUpdate(dto))
-      .toastMessageCodeBlock(if (archived) "Task archived" else "Task unarchived")(
+      .toastMessageCodeBlock(if (archived) "Task archived" else "Task unarchived") {
         formState.update(_.copy(archived = archived))
-      )
+        reloadKeepingLogEntries()
+      }
       .unsafeRunAndForget()
   }
 
@@ -788,6 +787,7 @@ class EditTaskComponent(
         IO(
           if (response.isRight) {
             linksSection.clearDeleted()
+            dto.task.startDate.foreach(start => savedTaskDates.set((start, dto.task.endDate)))
             rememberSaved()
             draftStore.foreach(_.clear())
           }
