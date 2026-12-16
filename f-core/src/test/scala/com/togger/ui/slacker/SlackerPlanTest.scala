@@ -95,6 +95,19 @@ class SlackerPlanTest extends AsyncJsWordSpec {
       result.contains(SlackerEntryKey(longer.taskId, monday.plusDays(5))) shouldBe false
     }
 
+    "offer, copy to and save the upcoming days without walking them" in { _ =>
+      val later = monday.plusDays(7)
+      val task = longer.copy(upcomingDays = Seq(later))
+      val source = TeamDailyEntryDraft(LogEntryStatus.Blocked, "waiting")
+      val from = SlackerEntryKey(task.taskId, days.last)
+      SlackerPlan.selectableDays(task, Set.empty, Map.empty, days.last) shouldBe List(days(1), days.head, later)
+      val copied = SlackerPlan.applyTo(Map(from -> source), task, from, Set(later))
+      copied(SlackerEntryKey(task.taskId, later)) shouldBe source
+      SlackerPlan.daysToSave(task, copied) shouldBe days :+ later
+      SlackerPlan.daysToSave(task, Map.empty) shouldBe days
+      SlackerPlan.positions(Seq(task), Set.empty) shouldBe SlackerPlan.positions(Seq(longer), Set.empty)
+    }
+
     "copy nothing when the day has no draft" in { _ =>
       val from = SlackerEntryKey(longer.taskId, days.last)
       SlackerPlan.applyTo(Map.empty, longer, from, days.toSet) shouldBe Map.empty

@@ -6,6 +6,7 @@ import com.togger.dto.LogEntryDto
 import com.togger.dto.SearchAccountDto
 import com.togger.logentry.LogEntryStatus
 import com.togger.task.TaskPriority
+import com.togger.ui.slacker.SlackerMissingDays
 
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -27,7 +28,8 @@ case class TeamDailyTaskPlan(
   statusEmoji: String = "",
   todayEntry: Option[LogEntryDto] = None,
   milestoneStepId: Option[UUID] = None,
-  endDate: Option[LocalDate] = None
+  endDate: Option[LocalDate] = None,
+  upcomingDays: Seq[LocalDate] = Seq.empty
 ) {
 
   def statusLabel: String = s"$statusEmoji $statusName".trim
@@ -108,7 +110,16 @@ object TeamDailyPlan {
         .toList
   }
 
-  /** The upcoming days that have no draft yet, for `memberId`: the days a draft can be copied to. */
+  /** The work days before `today` without a saved entry, from the start of the task up to its end date. */
+  def pastDays(task: TeamDailyTaskPlan, today: LocalDate, workDays: Set[DayOfWeek]): List[LocalDate] = {
+    val yesterday = today.minusDays(1)
+    val until = task.endDate.filter(_.isBefore(yesterday)).getOrElse(yesterday)
+    SlackerMissingDays.of(task.logEntries.map(_.logDate), task.startDate, until, workDays).toList
+  }
+
+  /** The missing past days and the upcoming days that have no draft yet, for `memberId`, oldest first: the days a draft
+    * can be copied to.
+    */
   def selectableDays(
     memberId: UUID,
     task: TeamDailyTaskPlan,
@@ -116,7 +127,7 @@ object TeamDailyPlan {
     workDays: Set[DayOfWeek],
     entries: Map[TeamDailyEntryKey, TeamDailyEntryDraft]
   ): List[LocalDate] =
-    upcomingDays(task, today, workDays).filterNot(day =>
+    (pastDays(task, today, workDays) ++ upcomingDays(task, today, workDays)).filterNot(day =>
       entries.contains(TeamDailyEntryKey(memberId, task.taskId, day))
     )
 

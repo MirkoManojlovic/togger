@@ -92,7 +92,16 @@ class TeamDailyPlanTest extends AsyncJsWordSpec {
         TeamDailyEntryKey(john.id, ending.taskId, monday.plusDays(1)) -> TeamDailyEntryDraft(LogEntryStatus.Paused, "")
       )
       TeamDailyPlan.selectableDays(john.id, ending, friday, WorkDayCalendar.DefaultWorkDays, draft) shouldBe
-        List(monday.plusDays(2))
+        List(19, 20, 21, 22).map(LocalDate.of(2026, 10, _)) :+ monday.plusDays(2)
+    }
+
+    "offer the missing work days from the start of the task up to yesterday as past days" in { _ =>
+      val tuesday = LocalDate.of(2026, 10, 27)
+      TeamDailyPlan.pastDays(inProgressA, tuesday, WorkDayCalendar.DefaultWorkDays) shouldBe
+        List(19, 20, 21, 22, 23, 26).map(LocalDate.of(2026, 10, _))
+      val ended = inProgressA.copy(endDate = Some(LocalDate.of(2026, 10, 20)))
+      TeamDailyPlan.pastDays(ended, tuesday, WorkDayCalendar.DefaultWorkDays) shouldBe
+        List(19, 20).map(LocalDate.of(2026, 10, _))
     }
 
     "copy today's draft onto the allowed days without overwriting a draft" in { _ =>

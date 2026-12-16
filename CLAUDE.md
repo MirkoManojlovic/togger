@@ -316,10 +316,13 @@ or drops a selectable day (`DaySelection`), or with "Range" chosen (`DaySelectio
 as in the create form; Apply copies the draft of the current day onto the picked days as ordinary
 per-day drafts (`SlackerPlan.applyTo`, `TeamDailyPlan.applyTo`), which the existing submit saves one request per entry.
 Rules: a day that has a draft or a saved entry is never selectable and never overwritten, Apply needs a draft on the
-current day. Slacker can copy to its other missing days; Team Daily to the upcoming work days
-(`TeamDailyPlan.upcomingDays`, up to the task's end date, at most 30), so its `toSave`/review use `TeamDailyPlan.daysOf`
-(today plus the days given a draft) and only a draft for the day of the saved `todayEntry` is an update. The calendar (and
-so the panel) only exists when the task already has a log entry.
+current day. Slacker can copy to its other missing days and to the upcoming work days (`TeamDailyTaskPlan.upcomingDays`,
+not in a task-closing `SlackerScope`; the walk asks only for the missing days, `SlackerPlan.daysToSave` adds the drafted
+upcoming ones); Team Daily to the upcoming work days (`TeamDailyPlan.upcomingDays`, up to the task's end date, at most
+30) and to the missing past work days since the task's start (`TeamDailyPlan.pastDays`, the "Missing past days" quick
+pick; the other quick picks are upcoming days only), so its `toSave`/review use `TeamDailyPlan.daysOf` (today plus the
+days given a draft) and only a draft for the day of the saved `todayEntry` is an update. The calendar (and so the panel)
+only exists when the task already has a log entry.
 
 **Task description drafts:** the description editor text of the create task page, the edit task page and the quick create
 modal is saved to localStorage by `TaskDescriptionDraftStore` (`ui/task`, key `tg-task-description-draft-<scope>-<account>[-<id>]`,
