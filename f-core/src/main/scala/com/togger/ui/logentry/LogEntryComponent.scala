@@ -14,6 +14,7 @@ import com.togger.routes.FrontendPage
 import com.togger.routes.TgRouter
 import com.togger.toast.ToastMessages
 import com.togger.ui.auth._
+import com.togger.ui.components.DraftOfferNote
 import com.togger.ui.components.LogEntryStatusBadgeColor.LogEntryStatusBadgeColorOps
 import com.togger.ui.components._
 import com.togger.ui.components.wysiwyg.WYSIWYGTextEditorSplit.WYSIWYGTextEditorSplitSyntax
@@ -104,7 +105,9 @@ class LogEntryComponent(
   tgMarkdown: TgMarkdown,
   taskDates: () => (LocalDate, Option[LocalDate]),
   takenDates: Map[LocalDate, LogEntryStatus],
-  workDays: Set[DayOfWeek]
+  workDays: Set[DayOfWeek],
+  draftStore: Option[LogEntryDraftStore],
+  carriedOver: Option[LogEntryDraft]
 )(implicit
   IORuntime: IORuntime
 ) extends ToastMessages {
@@ -113,6 +116,79 @@ class LogEntryComponent(
   private val tgDateFormater = new TgDateFormater
   // the days a new entry is written for; the date of `formState` is always the earliest of them
   private val selectedDatesVar = Var(Try(LocalDate.parse(logEntryForm.date)).toOption.toSet)
+
+  private val isNewEntry = logEntryForm.logEntryId.isEmpty
+  // what the form holds before anything is changed: the saved entry, or the empty new one
+  private val savedDraft = currentDraft()
+  // a stored draft that differs from it, waiting for the user to restore or discard it
+  private val draftOfferVar = Var(draftStore.flatMap(_.load()).filter(_ != savedDraft))
+  // off until an offered draft is answered, and again once the entry is saved, so neither is overwritten
+  private val savingDraft = Var(draftOfferVar.now().isEmpty)
+  // a saved entry with a draft opens in its form, where the offer is
+  if (!isNewEntry && draftOfferVar.now().isDefined) displayAsEditVar.set(true)
+
+  private def currentDraft(): LogEntryDraft = {
+    val form = formState.now()
+    val dates = if (isNewEntry) selectedDatesVar.now() else Try(LocalDate.parse(form.date)).toOption.toSet
+    LogEntryDraft(form.text, form.status, dates.toList.sortBy(_.toEpochDay))
+  }
+
+  private def saveDraft(): Unit =
+    if (savingDraft.now()) draftStore.foreach(_.save(currentDraft(), savedDraft))
+
+  private def forgetDraft(): Unit = {
+    savingDraft.set(false)
+    draftStore.foreach(_.clear())
+  }
+
+  /** The task's dates or the other entries may have changed since the draft was written. */
+  private def restoreDraft(draft: LogEntryDraft): Unit = {
+    val (start, end) = taskDates()
+    val usable = draft.keeping(
+      day => !day.isBefore(start) && !end.exists(day.isAfter) && !takenDates.contains(day),
+      savedDraft.dates
+    )
+    selectedDatesVar.set(usable.dates.toSet)
+    formState.update(form =>
+      form.copy(text = usable.text, status = usable.status, date = usable.dates.headOption.fold(form.date)(_.toString))
+    )
+    draftOfferVar.set(None)
+    savingDraft.set(true)
+    saveDraft()
+  }
+
+  private def discardDraft(): Unit = {
+    draftStore.foreach(_.clear())
+    draftOfferVar.set(None)
+    savingDraft.set(true)
+  }
+
+  val entryId: Option[UUID] = logEntryForm.logEntryId
+
+  // hands the editor's last keystrokes to the form; set once there is an editor
+  private var flushEditor: () => Unit = () => ()
+
+  /** What was changed and not saved, for the page to carry over its own reload. */
+  def unsavedDraft(): Option[LogEntryDraft] = {
+    flushEditor()
+    Some(currentDraft()).filter(_ != savedDraft)
+  }
+
+  // typed just before the page reloaded itself, so it goes back without asking
+  carriedOver.foreach { draft =>
+    restoreDraft(draft)
+    if (!isNewEntry) displayAsEditVar.set(true)
+  }
+
+  private def draftOfferNote(draft: LogEntryDraft): HtmlElement =
+    DraftOfferNote(
+      message = "An unsaved log entry from an earlier edit was found.",
+      text = draft.text,
+      discardQuestion = "Discard the unsaved log entry?",
+      modalFactory = modalFactory,
+      onRestore = () => restoreDraft(draft),
+      onDiscard = () => discardDraft()
+    )
 
   lazy val saveSubmitter = Observer[LogEntryForm] { form =>
     val dto = LogEntryDto(
@@ -127,7 +203,7 @@ class LogEntryComponent(
       logDate = form.logDate
     )
 
-    val refresh = (_: Any) => IO(router.route(router.currentPageSignal.now()))
+    val refresh = (_: Any) => IO { forgetDraft(); router.route(router.currentPageSignal.now()) }
     val dates = selectedDatesVar.now()
     if (dates.size > 1) {
       val req = CreateLogEntriesBulkReq(form.taskId, form.text, dto.status, dates.toList.sorted)
@@ -157,7 +233,9 @@ class LogEntryComponent(
 
     spinnerService
       .runWithSpinner(taskService.updateLogEntry(dto))
-      .toastMessageDto(_ => "Log Entry updated!")(_ => IO(router.route(router.currentPageSignal.now())))
+      .toastMessageDto(_ => "Log Entry updated!")(_ =>
+        IO { forgetDraft(); router.route(router.currentPageSignal.now()) }
+      )
       .unsafeRunAndForget()
   }
 
@@ -171,7 +249,10 @@ class LogEntryComponent(
     ) { close =>
       spinnerService
         .runWithSpinner(taskService.deleteLogEntry(logEntryId))
-        .toastMessageCodeBlock("Log entry deleted!")(router.route(router.currentPageSignal.now()))
+        .toastMessageCodeBlock("Log entry deleted!") {
+          forgetDraft()
+          router.route(router.currentPageSignal.now())
+        }
         .unsafeRunAndForget()
       close()
     }
@@ -321,8 +402,11 @@ class LogEntryComponent(
       minHeightRem = 20,
       triggerChars = Set('@', '$'),
       onTriggerChange = triggerObserver,
-      onEditorKeyDown = handleEditorKeyDown
+      onEditorKeyDown = handleEditorKeyDown,
+      bannerSlot = draftOfferVar.signal.map(_.map(draftOfferNote))
     )
+
+    flushEditor = () => textEditor.flush()
 
     /** Mirrors `CreateTaskQuick`'s `onInputKeyDown`: the editor keeps focus throughout, so typing a query and
       * navigating it with arrow keys both work from the same keydown stream — unlike a popup that grabs focus for
@@ -504,6 +588,11 @@ class LogEntryComponent(
           div(
             form(
               onSubmit.preventDefault.mapTo(formState.now()) --> submitter,
+              formState.signal.combineWith(selectedDatesVar.signal).changes --> (_ => saveDraft()),
+              onUnmountCallback { _ =>
+                textEditor.flush()
+                saveDraft()
+              },
               LogEntryBadgeRow(dateBadge, statusBadge, LogEntryMemberBadge(memberName)).amend(cls("mb-2")),
               textEditor.htmlElement.amend(cls("mb-1")),
               p(cls("mt-1 mb-4 text-xs text-body-subtle"), "@ date  $ status"),

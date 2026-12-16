@@ -334,6 +334,14 @@ templates never replace it. Create and quick clear the draft after the task is c
 offers a stored draft that differs from the saved description with a Restore / Discard (confirmed) note and saves nothing
 until it is answered; the draft is cleared on a successful update or when the text equals the saved one.
 
+**Log entry drafts:** the "Status for the day" forms of the edit task page (the new entry and each saved entry being
+changed) keep their text, status and days in localStorage (`LogEntryDraftStore`, `ui/logentry`, key
+`tg-log-entry-draft-<account>-<task>[-<entry>]`). As for the description, a stored draft that differs from the form is
+offered with Restore / Discard (`DraftOfferNote`) and nothing is saved until it is answered; it is cleared when the entry
+is saved or deleted. Restoring drops days outside the task or already taken. The edit task page reloads itself after
+every task update; after Update and Archive / Unarchive it carries the unsaved log entry forms over in memory
+(`EditTaskComponent.reloadKeepingLogEntries`) and restores them without asking.
+
 **Task labels in the export/import:** a task file carries `labelsAssignedAt` (newest assignment time; a task update
 rewrites all assignments at once) and the import replaces the labels of a task by the set of the newer side, so a swapped
 label is not added next to the old one. A tree without the time (old) only adds. Clearing all labels leaves no time, so
