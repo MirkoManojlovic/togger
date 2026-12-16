@@ -249,6 +249,7 @@ class TgSplitRender(router: TgRouter[FrontendPage], previewConfig: PreviewConfig
     else new LocalStorageBrowser
   lazy val sidebarCollapseStore = new SidebarCollapseStore(localStorage)
   lazy val sidebarRefresh = new SidebarRefresh
+  lazy val milestoneExpandStore = new MilestoneExpandStore(localStorage)
   lazy val themeStore = new ThemeStore(localStorage)
   lazy val syncIntervalSettingsStore = new SyncIntervalSettingsStore(localStorage)
   lazy val syncPendingStore = new SyncPendingStore(dataExportService)
@@ -1181,6 +1182,7 @@ class TgSplitRender(router: TgRouter[FrontendPage], previewConfig: PreviewConfig
                   tgMarkdown,
                   tgClock,
                   modalFactory,
+                  milestoneExpandStore,
                   projectId
                 ).element
               case ShowMilestonesPage(projectId: UUID, listParams) =>

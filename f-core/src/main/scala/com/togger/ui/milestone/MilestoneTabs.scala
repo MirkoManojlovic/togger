@@ -12,9 +12,12 @@ import com.togger.ui.task.TgDateFormater
 
 import java.time.DayOfWeek
 
-/** The two tabs of a milestone: its status, and its summaries with one tab each. */
+/** The tabs of a milestone: its status, and its summaries with one tab each. With `steps` they are the steps, the stats
+  * (the status) and the summaries, in that order.
+  */
 class MilestoneTabs(tgDateFormater: TgDateFormater, tgMarkdown: TgMarkdown) {
 
+  private val StepsTab = "steps"
   private val StatusTab = "status"
   private val SummaryTab = "milestone-summary"
 
@@ -62,16 +65,17 @@ class MilestoneTabs(tgDateFormater: TgDateFormater, tgMarkdown: TgMarkdown) {
   def apply(
     status: HtmlElement,
     summaries: Signal[Seq[FindMilestoneSummaryResp]],
-    workDays: Signal[Set[DayOfWeek]]
+    workDays: Signal[Set[DayOfWeek]],
+    steps: Option[HtmlElement] = None
   ): HtmlElement = {
-    val selectedTabVar = Var(StatusTab)
+    val selectedTabVar = Var(steps.fold(StatusTab)(_ => StepsTab))
     val selectedSummaryVar = Var("")
     new TgTabs(
-      Seq(
-        TgTab(id = StatusTab, label = "Status", content = status),
+      steps.map(TgTab(StepsTab, "Steps", _)).toSeq ++ Seq(
+        TgTab(id = StatusTab, label = steps.fold("Status")(_ => "Stats"), content = status),
         TgTab(
           id = SummaryTab,
-          label = "Milestone summary",
+          label = steps.fold("Milestone summary")(_ => "Summaries"),
           content = div(child <-- summaries.map(summaryTabs(_, workDays, selectedSummaryVar)))
         )
       ),

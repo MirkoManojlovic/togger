@@ -7,7 +7,6 @@ import com.togger.common.TgClock
 import com.togger.dto.FindMilestoneResp
 import com.togger.dto.FindMilestoneSummaryResp
 import com.togger.dto.FindTaskRespFull
-import com.togger.dto.FindTaskStatusResp
 import com.togger.markdown.TgMarkdown
 import com.togger.routes.FrontendPage
 import com.togger.routes.TaskListParams
@@ -29,7 +28,6 @@ import com.togger.ui.task.TaskStatusFeService
 import com.togger.ui.task.TgDateFormater
 import com.togger.ui.task.bulk.BadgeSpec
 import com.togger.ui.teamdaily.TeamDailyTaskBadges
-import com.togger.ui.timebox.TimeboxReviewStats
 import com.togger.ui.toast.Toast
 
 import java.time.DayOfWeek
@@ -195,16 +193,6 @@ class MilestoneReviewComponent(
     )
     .unsafeRunAndForget()
 
-  private def statusContent(
-    milestone: FindMilestoneResp,
-    tasks: Seq[FindTaskRespFull],
-    statuses: Seq[FindTaskStatusResp],
-    workDays: Set[DayOfWeek]
-  ): HtmlElement = {
-    val days = TimeboxReviewStats.daysProgress(milestone.startDate, milestone.dueDate, tgClock.currentDate())
-    MilestoneTaskRows(tasks, statuses, days, milestone.dueDate, tgClock.currentDate(), workDays)
-  }
-
   private val statusTabContent: HtmlElement =
     div(
       child.maybe <-- milestoneVar.signal
@@ -214,7 +202,7 @@ class MilestoneReviewComponent(
           lookups.projectVar.signal.map(_.workDays.map(DayOfWeek.of))
         )
         .map { case (milestone, tasks, statuses, workDays) =>
-          milestone.map(statusContent(_, tasks, statuses, workDays))
+          milestone.map(_ => MilestoneTaskRows(tasks, statuses, tgClock.currentDate(), workDays))
         }
     )
 

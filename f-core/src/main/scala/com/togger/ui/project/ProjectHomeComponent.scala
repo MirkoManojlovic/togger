@@ -25,9 +25,12 @@ import com.togger.routes.TgRouter
 import com.togger.ui.auth.TgCard
 import com.togger.ui.components.TgBadge
 import com.togger.ui.components.TgBadgeColor
+import com.togger.ui.components.TgProgressColor
+import com.togger.ui.components.TgProgressComponent
 import com.togger.ui.components.TgTab
 import com.togger.ui.components.TgTabs
 import com.togger.ui.components.pagination.PaginatedLoader
+import com.togger.ui.milestone.MilestoneEstimation
 import com.togger.ui.milestone.MilestoneFeService
 import com.togger.ui.milestone.MilestoneStepFeService
 import com.togger.ui.milestone.MilestoneStepsGraphComponent
@@ -43,6 +46,7 @@ import com.togger.ui.task.TaskPreviewComponent
 import com.togger.ui.task.TaskStatusFeService
 import com.togger.ui.task.TaskStatusesState
 import com.togger.ui.task.TgDateFormater
+import com.togger.ui.teamdaily.TeamDailyTaskBadges
 import com.togger.ui.timebox.TimeboxFeService
 import com.togger.ui.timebox.TimeboxReviewStats
 import com.togger.ui.timebox.TimeboxUi
@@ -65,6 +69,7 @@ class ProjectHomeComponent(
   tgMarkdown: TgMarkdown,
   tgClock: TgClock,
   modalFactory: ModalFactory,
+  milestoneExpandStore: MilestoneExpandStore,
   projectId: UUID
 )(implicit
   ioRuntime: IORuntime
@@ -200,27 +205,65 @@ class ProjectHomeComponent(
   private def emptyNote(text: String): HtmlElement = div(cls("text-body"), text)
 
   private def milestoneRow(milestone: FindMilestoneResp, tasks: Seq[FindTaskRespFull]): HtmlElement = {
-    val days = TimeboxReviewStats.daysProgress(milestone.startDate, milestone.dueDate, tgClock.currentDate())
     val statuses = TaskStatusesState(allStatusesVar.now()).taskStatusesSorted
+    val expanded = milestoneExpandStore.isExpanded(milestone.id)
+    val content = milestoneTabs(
+      MilestoneTaskRows(tasks, statuses, tgClock.currentDate(), workDays),
+      summariesVar.signal.map(_.getOrElse(milestone.id, Seq.empty)),
+      Val(workDays),
+      steps = Some(
+        new MilestoneStepsGraphComponent(
+          stepsVar.signal.map(_.getOrElse(milestone.id, Seq.empty)),
+          onOpenStep = Some(stepId => router.route(EditMilestoneStepPage(projectId, stepId)))
+        ).element
+      )
+    )
     div(
       cls("mb-4 p-4 border border-default-medium rounded-base shadow-md"),
+      milestoneHeader(milestone, tasks, expanded),
+      div(cls("mt-3"), cls("hidden") <-- expanded.map(!_), content)
+    )
+  }
+
+  /** The one line a closed milestone shows: its name and due date, then how far it is. A click anywhere on it, apart
+    * from the name, opens or closes the milestone.
+    */
+  private def milestoneHeader(
+    milestone: FindMilestoneResp,
+    tasks: Seq[FindTaskRespFull],
+    expanded: Signal[Boolean]
+  ): HtmlElement = {
+    val progress = TimeboxReviewStats.tasksProgress(tasks)
+    val estimation = MilestoneEstimation.estimate(tasks, tgClock.currentDate(), milestone.dueDate, workDays)
+    val daysLeft = TeamDailyTaskBadges.daysLeft(milestone.dueDate, tgClock.currentDate(), workDays)
+    div(
+      cls("flex flex-wrap items-center justify-between gap-2 cursor-pointer"),
+      onClick.mapToUnit --> (_ => milestoneExpandStore.toggle(milestone.id)),
       div(
-        cls("flex flex-wrap items-center gap-2 mb-3"),
-        pageLink(milestone.name, MilestoneReviewPage(projectId, milestone.id)),
-        TgBadge(
-          text = tgDateFormater.asDueDate(milestone.dueDate),
-          color = TgBadgeColor.Gray,
-          bordered = true
-        ).element
+        cls("flex flex-wrap items-center gap-2"),
+        // the click of the button reaches the header, which toggles
+        button(
+          typ("button"),
+          cls("text-body hover:text-fg-brand cursor-pointer rounded-base"),
+          aria.label(s"Show ${milestone.name}"),
+          aria.expanded <-- expanded,
+          child <-- expanded.map(open =>
+            if (open) TgIcons.chevronDownIcon("w-4 h-4") else TgIcons.chevronRightIcon("w-4 h-4")
+          )
+        ),
+        pageLink(milestone.name, MilestoneReviewPage(projectId, milestone.id))
+          .amend(onClick.stopPropagation --> (_ => ())),
+        TgBadge(text = tgDateFormater.asDueDate(milestone.dueDate), color = TgBadgeColor.Gray, bordered = true).element
       ),
-      new MilestoneStepsGraphComponent(
-        stepsVar.signal.map(_.getOrElse(milestone.id, Seq.empty)),
-        onOpenStep = Some(stepId => router.route(EditMilestoneStepPage(projectId, stepId)))
-      ).element,
-      milestoneTabs(
-        MilestoneTaskRows(tasks, statuses, days, milestone.dueDate, tgClock.currentDate(), workDays),
-        summariesVar.signal.map(_.getOrElse(milestone.id, Seq.empty)),
-        Val(workDays)
+      div(
+        cls("flex flex-wrap items-center gap-2 text-sm text-body"),
+        span(s"${progress.done} / ${progress.total} tasks"),
+        div(
+          cls("w-32"),
+          TgProgressComponent(value = progress.done, max = progress.total, color = TgProgressColor.Success).element
+        ),
+        TgBadge(text = daysLeft.text, color = daysLeft.color, bordered = true).element,
+        TgBadge(text = estimation.label, color = estimation.color, bordered = true).element
       )
     )
   }
