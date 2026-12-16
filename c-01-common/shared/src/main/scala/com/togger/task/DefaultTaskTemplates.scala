@@ -64,7 +64,7 @@ object DefaultTaskTemplates {
       |**Environment**
       |macOS 14.4, Safari 17.4, build 2026.5.21
       |
-      |**Additional notes**
+      |**Additional notes**  
       |Reproducible on every attempt. Workaround: reload the tab.
       |""".stripMargin
 
