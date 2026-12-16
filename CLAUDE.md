@@ -306,7 +306,8 @@ constructor. On the create form the date badge (and the `@` trigger) opens `Mult
 task are disabled as before, and the badge shows "+N" for the extra days. `LogEntryComponent.datesSummary` is a note
 ("This log entry will be added to N days"); more than one day saves through the bulk endpoint, `selectedDatesVar` holds
 the days and the form date is the earliest. The popup's "Pick days | Range" switch (`TwoWaySwitch.dayRange`) makes two
-clicks add every free day between them (`DaySelection.clickRange`: either order, added to the days already picked, days
+clicks add every free day between them (`DaySelection.clickRange`: either order, added to the days already picked, a click on a picked day
+with no range started removes it, days
 that cannot be picked are skipped and cannot be an end). Editing an entry keeps the single picker. Texts live in `LogEntryMoreDays`.
 
 **Repeating an entry on several days in Slacker and Team Daily:** under the tiny calendar (`LogEntryCalendarComponent`

@@ -55,7 +55,8 @@ class DayRangeSelectionUiTest extends AnyWordSpec with Matchers {
       mounted(popup.element) { container =>
         button(container, "Range").click()
         button(container, "11").click()
-        container.textContent should include("Click the last day")
+        container.textContent should include("Start: Dec 11, 2026")
+        container.textContent should include("Now click the end date")
         button(container, "7").click()
         button(container, "Pick days").click()
         button(container, "10").click()
@@ -113,7 +114,7 @@ class DayRangeSelectionUiTest extends AnyWordSpec with Matchers {
         extraDays = upcoming,
         daySelection = Some(selection)
       )
-      val panel = new DaySelectionPanel(selection, Val(Nil), Val(true), "", _ => ())
+      val panel = new DaySelectionPanel(selection, Val(Nil), Val(true), "", _ => (), new TgDateFormater)
 
       mounted(div(calendar.tinyElement, panel.element)) { container =>
         def clickDay(day: String): Unit =
@@ -126,7 +127,7 @@ class DayRangeSelectionUiTest extends AnyWordSpec with Matchers {
         button(container, "Range").click()
         all(container, "button[aria-label='Back 4 weeks']").head.click()
         clickDay("10")
-        container.textContent should include("Click the last day of the range")
+        container.textContent should include("Now click the end date")
         all(container, "button[aria-label='Forward 4 weeks']").head.click()
         clickDay("15")
         selection.selectionVar.now().picked shouldBe Set(10, 11, 14, 15).map(december)

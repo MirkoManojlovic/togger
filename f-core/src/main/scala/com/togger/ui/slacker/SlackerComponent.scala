@@ -687,7 +687,8 @@ class SlackerComponent(
         val copied = state.now().entries.size - before
         selection.turnOff()
         toast.success(if (copied == 1) "Copied to 1 day" else s"Copied to $copied days")
-      }
+      },
+      tgDateFormater = tgDateFormater
     ).element
 
   private def fillForm(taskId: UUID, date: LocalDate): HtmlElement = {

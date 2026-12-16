@@ -40,14 +40,23 @@ class DaySelectionTest extends AnyWordSpec with Matchers {
       val started = DaySelection().clickRange(day(1), anyDay)
       started.anchor shouldBe Some(day(1))
       started.isEmpty shouldBe true
-      started.rangeHint shouldBe "Click the last day"
     }
 
     "pick every day from the start to the end, both included" in {
       val picked = range(1, 3)
       picked.picked shouldBe Set(day(1), day(2), day(3))
       picked.anchor shouldBe None
-      picked.rangeHint shouldBe "Click the first day"
+    }
+
+    "remove a picked day on a click without a start" in {
+      val removed = range(1, 3).clickRange(day(2), anyDay)
+      removed.picked shouldBe Set(day(1), day(3))
+      removed.anchor shouldBe None
+    }
+
+    "take a picked day as the end once a range is started" in {
+      val started = DaySelection(Set(day(3))).clickRange(day(1), anyDay)
+      started.clickRange(day(3), anyDay).picked shouldBe Set(day(1), day(2), day(3))
     }
 
     "accept an end before the start" in {

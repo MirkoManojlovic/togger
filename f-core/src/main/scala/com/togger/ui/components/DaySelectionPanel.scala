@@ -2,6 +2,7 @@ package com.togger.ui.components
 
 import com.raquo.laminar.api.L._
 import com.togger.ui.auth.TgHtmlTypes.HtmlDiv
+import com.togger.ui.task.TgDateFormater
 
 import java.time.LocalDate
 
@@ -16,7 +17,8 @@ class DaySelectionPanel(
   chips: Signal[List[DayChip]],
   canApply: Signal[Boolean],
   applyHint: String,
-  onApply: Set[LocalDate] => Unit
+  onApply: Set[LocalDate] => Unit,
+  tgDateFormater: TgDateFormater
 ) {
 
   private val buttonCls =
@@ -44,17 +46,26 @@ class DaySelectionPanel(
       selecting => if (selecting) selection.modeVar.set(true) else if (selection.modeVar.now()) selection.turnOff()
     )
 
-  private def hint: Signal[String] =
-    selection.rangeVar.signal.combineWith(selection.selectionVar.signal).map { case (range, picked) =>
-      if (range) s"${picked.rangeHint} of the range, then press Apply."
-      else "Click days on the calendar or use a quick pick, then press Apply."
-    }
+  private def pickHint: Signal[Option[HtmlElement]] =
+    selection.rangeVar.signal.map(range =>
+      Option.unless(range)(
+        p(
+          cls("text-[11px] leading-4 text-body-subtle"),
+          "Click days on the calendar or use a quick pick, then press Apply."
+        )
+      )
+    )
+
+  private def rangeHint: Signal[Option[HtmlElement]] =
+    selection.rangeVar.signal.map(
+      Option.when(_)(RangeHint(selection.selectionVar.signal.map(_.anchor), tgDateFormater))
+    )
 
   private def selectingControls: HtmlDiv =
     div(
       cls("flex flex-col gap-1.5"),
       TwoWaySwitch.dayRange(selection.rangeVar.signal, selection.setRange),
-      p(cls("text-[11px] leading-4 text-body-subtle"), child.text <-- hint),
+      child.maybe <-- pickHint,
       div(
         cls("flex flex-wrap gap-1"),
         children <-- chips.map(_.map { chip =>
@@ -67,6 +78,7 @@ class DaySelectionPanel(
           )
         })
       ),
+      child.maybe <-- rangeHint,
       div(
         cls("flex flex-wrap items-center gap-1"),
         span(

@@ -21,10 +21,12 @@ case class DaySelection(
     if (range) clickRange(day, selectable) else toggle(day, selectable)
 
   /** The first click marks the start; the second adds every selectable day from the start to it, in either order, the
-    * oldest first while there is room. A day that is not selectable can be neither end.
+    * oldest first while there is room. A day that is not selectable can be neither end. Without a start, a click on a
+    * picked day removes it instead; with one, a picked day ends the range like any other.
     */
   def clickRange(day: LocalDate, selectable: LocalDate => Boolean): DaySelection =
-    if (!selectable(day)) this
+    if (anchor.isEmpty && picked.contains(day)) copy(picked = picked - day)
+    else if (!selectable(day)) this
     else anchor.fold(copy(anchor = Some(day)))(addRange(_, day, selectable))
 
   private def addRange(from: LocalDate, to: LocalDate, selectable: LocalDate => Boolean): DaySelection = {
@@ -38,9 +40,6 @@ case class DaySelection(
   }
 
   def dropAnchor: DaySelection = copy(anchor = None)
-
-  /** What the next click does while ranges are picked. */
-  def rangeHint: String = if (anchor.isEmpty) "Click the first day" else "Click the last day"
 
   /** Removes a picked day, or adds a selectable one while there is room. */
   def toggle(day: LocalDate, selectable: LocalDate => Boolean): DaySelection =
