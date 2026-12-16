@@ -182,6 +182,8 @@ class EditTaskComponent(
   // whether the saved task is closed (a closing status and an end date); unsaved edits do not change it
   private val closedVar = Var(false)
   private val calendarSelectedDay = Var(Option.empty[LocalDate])
+  // the start and end date the backend has; the log entry date pickers read them each time they open
+  private val savedTaskDates = Var((tgClock.currentDate(), Option.empty[LocalDate]))
 
   private val tgDateFormater = new TgDateFormater
 
@@ -287,8 +289,7 @@ class EditTaskComponent(
                               .exists(_.id == dto.task.taskStatusId)
                         )
 
-                        val taskStartDate = dto.task.startDate
-                        val taskEndDate = dto.task.endDate
+                        savedTaskDates.set((dto.task.startDate, dto.task.endDate))
                         def dateOf(logEntry: LogEntryDto) = logEntry.logDate
                         val allLogEntryDates =
                           dto.logEntries.map(logEntry => dateOf(logEntry) -> logEntry.status).toMap
@@ -308,8 +309,7 @@ class EditTaskComponent(
                                 toast,
                                 modalFactory,
                                 tgMarkdown,
-                                taskStartDate,
-                                taskEndDate,
+                                () => savedTaskDates.now(),
                                 (allLogEntryDates - dateOf(logEntry)),
                                 workDaysVar.now()
                               )
@@ -326,8 +326,7 @@ class EditTaskComponent(
                             toast,
                             modalFactory,
                             tgMarkdown,
-                            taskStartDate,
-                            taskEndDate,
+                            () => savedTaskDates.now(),
                             allLogEntryDates,
                             workDaysVar.now()
                           )
@@ -788,6 +787,7 @@ class EditTaskComponent(
         IO(
           if (response.isRight) {
             linksSection.clearDeleted()
+            dto.task.startDate.foreach(start => savedTaskDates.set((start, dto.task.endDate)))
             rememberSaved()
             draftStore.foreach(_.clear())
           }

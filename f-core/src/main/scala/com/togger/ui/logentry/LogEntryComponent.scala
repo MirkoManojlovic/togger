@@ -82,11 +82,9 @@ object ActivePopup {
   }
 }
 
-/** @param taskStartDate
-  *   the earliest date selectable in the date picker — a log entry can't predate its task's start date.
-  * @param taskEndDate
-  *   the latest date selectable in the date picker, if the task has one — a log entry can't come after its task's end
-  *   date.
+/** @param taskDates
+  *   the saved start and end date of the task, read each time the date picker opens so an update of the task shows
+  *   there: a log entry can't predate the start date, or come after the end date if the task has one.
   * @param takenDates
   *   the status of every other log entry the task already has, keyed by its date (the caller excludes this entry's own
   *   date, if any) — each such date is disabled in the date picker, to keep one entry per day, and ringed in that
@@ -104,8 +102,7 @@ class LogEntryComponent(
   val toast: Toast,
   modalFactory: ModalFactory,
   tgMarkdown: TgMarkdown,
-  taskStartDate: LocalDate,
-  taskEndDate: Option[LocalDate],
+  taskDates: () => (LocalDate, Option[LocalDate]),
   takenDates: Map[LocalDate, LogEntryStatus],
   workDays: Set[DayOfWeek]
 )(implicit
@@ -391,6 +388,7 @@ class LogEntryComponent(
         child.maybe <-- activePopupVar.signal.map {
           case Some(ActivePopup.DateOpen(consumeOpt)) =>
             val currentDate = Try(LocalDate.parse(formState.now().date)).getOrElse(tgClock.currentDate())
+            val (taskStartDate, taskEndDate) = taskDates()
             def closePopup(): Unit = {
               activePopupVar.set(None)
               textEditor.focus()
