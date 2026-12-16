@@ -536,6 +536,42 @@ class TgSplitRender(router: TgRouter[FrontendPage], previewConfig: PreviewConfig
         id,
         toast,
         closeFlow
+      ).element,
+      new MilestoneReviewComponent(
+        milestoneService,
+        milestoneStepService,
+        milestoneDateService,
+        milestoneSummaryService,
+        taskService,
+        taskStatusService,
+        taskLabelService,
+        projectService,
+        router,
+        spinnerService,
+        tgDateFormater,
+        tgMarkdown,
+        tgClock,
+        projectId,
+        id,
+        toast,
+        modalFactory,
+        closeFlow
+      ).element,
+      new MilestoneSummaryComponent(
+        milestoneSummaryService,
+        tgAiActionService,
+        milestoneService,
+        milestoneStepService,
+        taskService,
+        projectService,
+        router,
+        spinnerService,
+        tgDateFormater,
+        tgMarkdown,
+        tgClock,
+        id,
+        toast,
+        modalFactory
       ).element
     ).element
 
@@ -1126,44 +1162,10 @@ class TgSplitRender(router: TgRouter[FrontendPage], previewConfig: PreviewConfig
                   milestoneStepId,
                   toast
                 ).element
-              case MilestoneSummaryPage(_, id: UUID) =>
-                new MilestoneSummaryComponent(
-                  milestoneSummaryService,
-                  tgAiActionService,
-                  milestoneService,
-                  milestoneStepService,
-                  taskService,
-                  projectService,
-                  router,
-                  spinnerService,
-                  tgDateFormater,
-                  tgMarkdown,
-                  tgClock,
-                  id,
-                  toast,
-                  modalFactory
-                ).element
+              case MilestoneSummaryPage(projectId, id: UUID) =>
+                editMilestone(projectId, id, EditMilestoneTabsComponent.SummariesTabId)
               case MilestoneReviewPage(projectId: UUID, milestoneId: UUID) =>
-                new MilestoneReviewComponent(
-                  milestoneService,
-                  milestoneStepService,
-                  milestoneDateService,
-                  milestoneSummaryService,
-                  taskService,
-                  taskStatusService,
-                  taskLabelService,
-                  projectService,
-                  router,
-                  spinnerService,
-                  tgDateFormater,
-                  tgMarkdown,
-                  tgClock,
-                  projectId,
-                  milestoneId,
-                  toast,
-                  modalFactory,
-                  closeFlow
-                ).element
+                editMilestone(projectId, milestoneId, EditMilestoneTabsComponent.ReviewTabId)
               case ProjectHomePage(projectId) =>
                 new ProjectHomeComponent(
                   projectService,

@@ -10,8 +10,6 @@ import com.togger.dto.FindTaskRespFull
 import com.togger.dto.FindTaskStatusResp
 import com.togger.markdown.TgMarkdown
 import com.togger.routes.FrontendPage
-import com.togger.routes.Pages.EditMilestonePage
-import com.togger.routes.Pages.MilestoneSummaryPage
 import com.togger.routes.TaskListParams
 import com.togger.routes.TgRouter
 import com.togger.ui.auth.TgCard
@@ -19,14 +17,10 @@ import com.togger.ui.components.ChartColorBadgeColor
 import com.togger.ui.components.TgBadge
 import com.togger.ui.components.TgBadgeColor
 import com.togger.ui.modal.ModalFactory
-import com.togger.ui.organization.TgIcons
 import com.togger.ui.project.ProjectService
 import com.togger.ui.spinner.SpinnerService
 import com.togger.ui.task.DateEmoji
 import com.togger.ui.task.TaskCloseFlow
-import com.togger.ui.task.TaskConfigTableSupport.iconButton
-import com.togger.ui.task.TaskConfigTableSupport.rowButtonMarginCls
-import com.togger.ui.task.TaskConfigTableSupport.rowIconButtonCls
 import com.togger.ui.task.TaskFeService
 import com.togger.ui.task.TaskLabelFeService
 import com.togger.ui.task.TaskListLookups
@@ -160,29 +154,7 @@ class MilestoneReviewComponent(
   private val summaryCard: HtmlElement =
     TgCard
       .headerNoFooter(
-        header = TgCard.CardHeader.html(
-          div(
-            cls("flex items-center justify-between"),
-            div(cls("mr-2"), child.text <-- milestoneVar.signal.map(_.fold("Milestone")(_.name))),
-            div(
-              cls("flex items-center"),
-              iconButton(
-                "Milestone summaries",
-                TgIcons.documentTextIcon(className = "w-4 h-4"),
-                rowIconButtonCls,
-                rowButtonMarginCls,
-                onClick.mapToUnit --> (_ => router.route(MilestoneSummaryPage(projectId, milestoneId)))
-              ),
-              iconButton(
-                "Edit milestone",
-                TgIcons.editIcon(className = "w-4 h-4"),
-                rowIconButtonCls,
-                rowButtonMarginCls,
-                onClick.mapToUnit --> (_ => router.route(EditMilestonePage(projectId, milestoneId)))
-              )
-            )
-          )
-        ),
+        header = TgCard.CardHeader.html(div(child.text <-- milestoneVar.signal.map(_.fold("Milestone")(_.name)))),
         body = TgCard.HtmlCardContent(
           div(
             // the card header leaves 1.5rem below it, which is more than the badges need

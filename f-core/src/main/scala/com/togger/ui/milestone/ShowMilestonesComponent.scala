@@ -183,13 +183,6 @@ class ShowMilestonesComponent(
           cls("flex flex-col gap-1"),
           div(
             cls("flex items-center gap-2"),
-            iconButton(
-              "Review",
-              TgIcons.eyeIcon(className = "w-3.5 h-3.5"),
-              smallRowIconButtonCls,
-              "",
-              onClick.mapToUnit --> (_ => router.route(MilestoneReviewPage(projectId, dto.id)))
-            ),
             a(
               cls("text-base font-semibold text-heading hover:text-fg-brand hover:underline"),
               dto.name,

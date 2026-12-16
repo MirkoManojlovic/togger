@@ -159,7 +159,7 @@ object TgBreadcrumbTrail {
     case CreateMilestonePage(projectId)         => underMilestones(projectId, "Create milestone")
     case EditMilestonePage(projectId, _)        => underMilestones(projectId, "Edit milestone")
     case EditMilestoneStepsPage(projectId, _)   => underMilestones(projectId, "Edit milestone")
-    case MilestoneReviewPage(projectId, _)      => underMilestones(projectId, "Milestone review")
+    case MilestoneReviewPage(projectId, _)      => underMilestones(projectId, "Edit milestone")
     case ShowMilestoneStepsPage(projectId, _)   => underMilestones(projectId, "Milestone steps")
     case CreateMilestoneStepPage(projectId, milestoneId) =>
       underProject(
@@ -168,7 +168,7 @@ object TgBreadcrumbTrail {
         current("Add step")
       )
     case EditMilestoneStepPage(projectId, _) => underMilestones(projectId, "Edit step")
-    case MilestoneSummaryPage(projectId, _)  => underMilestones(projectId, "Milestone summaries")
+    case MilestoneSummaryPage(projectId, _)  => underMilestones(projectId, "Edit milestone")
   }
 
 }
