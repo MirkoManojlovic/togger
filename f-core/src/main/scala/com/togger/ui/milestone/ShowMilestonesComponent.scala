@@ -216,9 +216,6 @@ class ShowMilestonesComponent(
       )
     )
 
-  private val smallRowIconButtonCls =
-    "inline-flex items-center justify-center w-6 h-6 shrink-0 text-white bg-brand hover:bg-brand-strong box-border border border-transparent focus:ring-4 focus:ring-brand-medium shadow-xs rounded-base focus:outline-none"
-
   val element = {
     div(
       child <-- projectVar.signal.map(projectInfoCard.element(_)),
