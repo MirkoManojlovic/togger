@@ -83,7 +83,7 @@ class MilestoneStepsGraphComponent(
     )
 
   private def stepName(step: FindMilestoneStepResp): HtmlElement = {
-    val name = div(cls("min-w-0 truncate text-lg font-semibold text-heading"), step.name)
+    val name = div(cls("max-w-full self-start line-clamp-2 break-words text-sm font-semibold text-heading"), step.name)
     onOpenStep.fold(name) { open =>
       name.amend(
         cls("cursor-pointer hover:text-brand hover:underline"),
@@ -96,24 +96,26 @@ class MilestoneStepsGraphComponent(
     val bar = StepBar.of(step)
     val percent = TgProgressStyles.percent(bar.value, bar.max)
     div(
-      cls("min-w-0 rounded-base border border-default bg-neutral-primary-soft p-4 shadow-md"),
+      cls("min-w-0 rounded-base border border-default bg-neutral-primary-soft p-2.5 shadow-md"),
       title := bar.title,
       editing.fold[Modifier[HtmlElement]](emptyMod)(_ => dragModifiers(step)),
+      // The badge has its own row so the name gets the full width. Two lines are reserved for the name, so cards with
+      // short and long names are equally tall.
       div(
-        cls("mb-4 flex items-start justify-between gap-3"),
-        stepName(step),
+        cls("mb-2 flex flex-col gap-1.5"),
         TgBadge(
           text = step.status.toStringWithEmoji,
           color = ChartColorBadgeColor.of(step.status),
           bordered = true
         ).element
-          .amend(cls("shrink-0 whitespace-nowrap"))
+          .amend(cls("self-start whitespace-nowrap text-[10px]!")),
+        div(cls("flex min-h-10 flex-col"), stepName(step))
       ),
       div(
-        cls("mb-1 flex justify-end text-sm text-body"),
+        cls("mb-1 flex justify-end text-xs text-body"),
         span(s"${step.tasksDone} / ${step.tasksTotal} tasks ($percent%)")
       ),
-      TgProgressComponent(value = bar.value, max = bar.max, color = bar.color, size = TgProgressSize.Large).element
+      TgProgressComponent(value = bar.value, max = bar.max, color = bar.color, size = TgProgressSize.Small).element
     )
   }
 
@@ -129,7 +131,8 @@ class MilestoneStepsGraphComponent(
     stages: Stages[FindMilestoneStepResp]
   ): HtmlElement =
     div(
-      cls("flex min-w-0 flex-1 flex-col gap-3 p-2"),
+      // the minimum width keeps a card readable; the graph scrolls sideways when the stages need more
+      cls("flex min-w-0 flex-1 flex-col gap-2 p-1.5 sm:min-w-40"),
       if (inStage.size > 1) cls("rounded-base border border-default-medium bg-neutral-secondary-soft shadow-md")
       else cls("border border-transparent"),
       editing.fold[Modifier[HtmlElement]](emptyMod) { _ =>
@@ -164,8 +167,9 @@ class MilestoneStepsGraphComponent(
   private def graph(stages: Stages[FindMilestoneStepResp]): HtmlElement = {
     val columns = stages.zipWithIndex.map { case (inStage, stage) => stageColumn(stage, inStage, stages) }
     div(
-      cls("flex flex-col sm:flex-row"),
-      if (editing.isEmpty) cls("gap-4")
+      // the padding keeps the shadows and drop rings from being clipped by the scroll box
+      cls("flex flex-col sm:flex-row sm:overflow-x-auto p-1 pb-2"),
+      if (editing.isEmpty) cls("gap-2")
       else cls("gap-0"),
       if (editing.isEmpty) columns
       else
