@@ -29,7 +29,9 @@ class TimeboxGanttComponent(
   tgDateFormater: TgDateFormater,
   tgClock: TgClock,
   lookups: Signal[BulkLookups],
-  taskBadges: FindTaskRespFull => StagedTaskBadges
+  taskBadges: FindTaskRespFull => StagedTaskBadges,
+  /** The background colour class of every bar; without it a bar has the colour of its assignee. */
+  barColor: Option[String] = None
 ) {
 
   private val layout = new GanttChartLayout(tgDateFormater, tgClock)
@@ -149,8 +151,10 @@ class TimeboxGanttComponent(
     axis: GanttAxis,
     taskLookups: BulkLookups
   ): HtmlElement =
-    layout
-      .barElement(task, placed, taskLookups.members.map(_.id))
+    barColor
+      .fold(layout.barElement(task, placed, taskLookups.members.map(_.id)))(
+        layout.barElement(barTitle(task, task.startDate, task.dueDate), _, placed)
+      )
       .amend(
         // Moving needs both real dates in sight, so a clipped bar can only be resized from its other end.
         if (placed.clippedLeft || placed.clippedRight) emptyMod

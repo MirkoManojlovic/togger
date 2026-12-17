@@ -28,6 +28,7 @@ import com.togger.ui.spinner.SpinnerService
 import com.togger.ui.task._
 import com.togger.ui.task.bulk._
 import com.togger.ui.timebox._
+import com.togger.ui.timebox.gantt.GanttRowColor
 import com.togger.ui.timebox.gantt.TimeboxGanttComponent
 import com.togger.ui.toast.Toast
 import org.scalajs.dom
@@ -401,7 +402,9 @@ class MilestoneStepTasksComponent(
       tgDateFormater,
       tgClock,
       lookupsSignal,
-      badgesAt(s"gantt-${step.id}")
+      badgesAt(s"gantt-${step.id}"),
+      // one colour for all, as the Gantt chart of the steps has
+      barColor = Some(GanttRowColor.Class)
     )
 
   private val StepGroupings: Seq[StagedGrouping] = StagedGrouping.all.filterNot(_ == StagedGrouping.ByMilestone)
