@@ -100,13 +100,17 @@ class MilestoneStepsGraphComponent(
   private def date(emoji: String, day: LocalDate, hover: String): HtmlElement =
     span(cls("whitespace-nowrap"), title(hover), s"$emoji ${tgDateFormater.asAmericanDate(day)}")
 
-  /** Start and due date of the step, and its end date once it has one, a row each. */
+  /** Start and due date of the step, and its end date once it has one, a row each. Without an end date its row is kept,
+    * unseen, so the cards are equally tall.
+    */
   private def stepDates(step: FindMilestoneStepResp): HtmlElement =
     div(
       cls("flex flex-col gap-1 text-[11px] leading-4 text-body"),
       date(DateEmoji.Start, step.startDate, tgDateFormater.asStartDate(step.startDate)),
       date(DateEmoji.Due, step.dueDate, tgDateFormater.asDueDate(step.dueDate)),
-      step.endDate.map(end => date(DateEmoji.End, end, tgDateFormater.asEndDate(end)))
+      step.endDate.fold(date(DateEmoji.End, step.dueDate, "").amend(cls("invisible"), aria.hidden(true)))(end =>
+        date(DateEmoji.End, end, tgDateFormater.asEndDate(end))
+      )
     )
 
   private def stepBar(step: FindMilestoneStepResp): HtmlElement = {
