@@ -9,8 +9,11 @@ import com.togger.ui.components.TgProgressSize
 import com.togger.ui.components.TgProgressStyles
 import com.togger.ui.milestonetemplate.MilestoneStageEditing
 import com.togger.ui.milestonetemplate.MilestoneStageEditing.Stages
+import com.togger.ui.task.DateEmoji
+import com.togger.ui.task.TgDateFormater
 import org.scalajs.dom
 
+import java.time.LocalDate
 import java.util.UUID
 
 /** What the graph can change when it is editable: `onLayoutChange` gets the new stages of step ids (the steps of a
@@ -37,6 +40,8 @@ class MilestoneStepsGraphComponent(
   private sealed trait DropTarget
   private case class IntoStage(stage: Int) extends DropTarget
   private case class IntoGap(insertion: Int) extends DropTarget
+
+  private val tgDateFormater = new TgDateFormater
 
   private val dragged = Var(Option.empty[UUID])
   private val dropTarget = Var(Option.empty[DropTarget])
@@ -92,6 +97,18 @@ class MilestoneStepsGraphComponent(
     }
   }
 
+  private def date(emoji: String, day: LocalDate, hover: String): HtmlElement =
+    span(cls("whitespace-nowrap"), title(hover), s"$emoji ${tgDateFormater.asAmericanDate(day)}")
+
+  /** Start and due date of the step, and its end date once it has one, a row each. */
+  private def stepDates(step: FindMilestoneStepResp): HtmlElement =
+    div(
+      cls("flex flex-col gap-1 text-[11px] leading-4 text-body"),
+      date(DateEmoji.Start, step.startDate, tgDateFormater.asStartDate(step.startDate)),
+      date(DateEmoji.Due, step.dueDate, tgDateFormater.asDueDate(step.dueDate)),
+      step.endDate.map(end => date(DateEmoji.End, end, tgDateFormater.asEndDate(end)))
+    )
+
   private def stepBar(step: FindMilestoneStepResp): HtmlElement = {
     val bar = StepBar.of(step)
     val percent = TgProgressStyles.percent(bar.value, bar.max)
@@ -99,17 +116,20 @@ class MilestoneStepsGraphComponent(
       cls("min-w-0 rounded-base border border-default bg-neutral-primary-soft p-2.5 shadow-md"),
       title := bar.title,
       editing.fold[Modifier[HtmlElement]](emptyMod)(_ => dragModifiers(step)),
-      // The badge has its own row so the name gets the full width. Two lines are reserved for the name, so cards with
-      // short and long names are equally tall.
+      // The badge has its own row so the name gets the full width.
       div(
-        cls("mb-2 flex flex-col gap-1.5"),
+        cls("mb-1.5"),
         TgBadge(
           text = step.status.toStringWithEmoji,
           color = ChartColorBadgeColor.of(step.status),
           bordered = true
         ).element
-          .amend(cls("self-start whitespace-nowrap text-[10px]!")),
-        div(cls("flex min-h-10 flex-col"), stepName(step))
+          .amend(cls("whitespace-nowrap text-[10px]!"))
+      ),
+      div(
+        cls("mb-1 flex flex-col gap-2"),
+        stepName(step),
+        stepDates(step)
       ),
       div(
         cls("mb-1 flex justify-end text-xs text-body"),
